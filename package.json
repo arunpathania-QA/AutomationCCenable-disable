@@ -1,0 +1,29 @@
+{
+  "name": "engagifii-mol-payment-check",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright automation for the MOL user Event Registration and Payment Validation workflow in Engagifii",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed --workers=1",
+    "test:mol": "playwright test tests/events/event-payment-check.spec.ts --workers=1",
+    "test:mol:both": "playwright test tests/events/event-payment-check.spec.ts --workers=1",
+    "test:mol:acsba": "playwright test tests/events/event-payment-check.spec.ts --workers=1 --grep \"2026-2027 ACSBA Membership\"",
+    "test:mol:aaaa": "playwright test tests/events/event-payment-check.spec.ts --workers=1 --grep \"2026-27 AAAA Membership\"",
+    "test:mol:support": "cross-env TEST_ENV=support npm run test:mol",
+    "test:mol:qa": "cross-env TEST_ENV=qa npm run test:mol",
+    "test:mol:hotfix": "cross-env TEST_ENV=hotfix npm run test:mol",
+    "test:report": "playwright show-report reports/html",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.0.0",
+    "cross-env": "^7.0.3",
+    "dotenv": "^16.4.5",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+test-results/*
+reports/*
+!test-results/.gitkeep
+!reports/.gitkeep
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Secrets and saved login sessions - never commit these
+.env
+.env.*
+!.env.example
+.auth/
