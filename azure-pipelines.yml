@@ -11,8 +11,10 @@
 # This file expects to sit in the root of the repository that contains package.json. If the project is in a
 # sub folder of the repository, change `projectDir` below.
 
-trigger: none # no run on commits
-pr: none # no run on pull requests
+trigger:
+  branches:
+    include:
+      - master
 
 parameters:
   - name: ENV
