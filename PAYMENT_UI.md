@@ -50,11 +50,7 @@ npm run test:report:payment-ui
 
 **Recommended (Support / QA / Hotfix):** root **`azure-pipelines.yml`** → parameter **SUITE = payment-ui** (or `both` with MOL).
 
-Add to the same **Engagifii-MOL-*** variable group for that environment:
-
-- `PAYMENT_UI_REGISTRATION_EMAIL`, `PAYMENT_UI_REGISTRATION_PASSWORD` (secret)
-- `PAYMENT_UI_PARTICIPANT_MATCH`, `PAYMENT_UI_FINANCE_ORG_NAME`
-- Optional: `PRECREATED_EVENT_KEY`, `PRECREATED_EVENT_NAME`, `PRECREATED_EVENT_ID`, `PAYMENT_UI_PUBLIC_PAYMENT_URL`
+Add **`PAYMENT_UI_REGISTRATION_PASSWORD`** (secret, same value) to each **Engagifii-MOL-*** group. Other Payment UI fields are in `azure-pipelines.yml`. Details: [docs/azure-devops-payment-ui-variables.md](docs/azure-devops-payment-ui-variables.md).
 
 Preview 8 only: **`azure-pipelines-payment-ui-preview8.yml`** — group **`Engagifii-PaymentUI-Preview8`**
 

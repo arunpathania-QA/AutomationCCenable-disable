@@ -6,10 +6,9 @@
 # MOL variable groups (BASE_URL, LOGIN_USERNAME, LOGIN_PASSWORD):
 #   support -> Engagifii-MOL-Support | qa -> Engagifii-MOL-QA | hotfix -> Engagifii-MOL-Hotfix
 #
-# Payment UI on the same groups — also add (mark password secret):
-#   PAYMENT_UI_REGISTRATION_EMAIL, PAYMENT_UI_REGISTRATION_PASSWORD,
-#   PAYMENT_UI_PARTICIPANT_MATCH, PAYMENT_UI_FINANCE_ORG_NAME,
-#   optional: PRECREATED_EVENT_KEY, PRECREATED_EVENT_NAME, PRECREATED_EVENT_ID
+# Payment UI: registrant + event are the SAME on support, qa, hotfix (defaults in YAML below).
+# Add only PAYMENT_UI_REGISTRATION_PASSWORD (secret) to EACH Engagifii-MOL-* group (same value everywhere).
+# See docs/azure-devops-payment-ui-variables.md
 
 trigger: none
 pr: none
@@ -45,6 +44,19 @@ variables:
     value: '.'
   - name: NODE_VERSION
     value: '22.x'
+  # Payment UI — shared across support / qa / hotfix (BASE_URL still comes from the MOL group).
+  - name: PAYMENT_UI_REGISTRATION_EMAIL
+    value: 'jnenglett@yopmail.com'
+  - name: PAYMENT_UI_PARTICIPANT_MATCH
+    value: 'jnenglett@yopmail.com'
+  - name: PAYMENT_UI_FINANCE_ORG_NAME
+    value: 'ServiceBus Organization'
+  - name: PRECREATED_EVENT_KEY
+    value: 'membership_2026_27'
+  - name: PRECREATED_EVENT_NAME
+    value: '2026 Annual Convention'
+  - name: PRECREATED_EVENT_ID
+    value: 'dde3c0ed-dd7f-4699-8019-a7b8719b21da'
 
 pool:
   vmImage: ubuntu-24.04
@@ -97,13 +109,7 @@ jobs:
         env:
           TEST_ENV: $(TEST_ENV)
           BASE_URL: $(BASE_URL)
-          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
           PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
-          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
-          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
-          PRECREATED_EVENT_KEY: $(PRECREATED_EVENT_KEY)
-          PRECREATED_EVENT_NAME: $(PRECREATED_EVENT_NAME)
-          PRECREATED_EVENT_ID: $(PRECREATED_EVENT_ID)
 
       - script: npm run test:mol
         displayName: Run MOL event-payment-check (${{ parameters.ENV }})
@@ -124,13 +130,7 @@ jobs:
           TEST_ENV: ${{ parameters.ENV }}
           CI: 'true'
           BASE_URL: $(BASE_URL)
-          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
           PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
-          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
-          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
-          PRECREATED_EVENT_KEY: $(PRECREATED_EVENT_KEY)
-          PRECREATED_EVENT_NAME: $(PRECREATED_EVENT_NAME)
-          PRECREATED_EVENT_ID: $(PRECREATED_EVENT_ID)
           PAYMENT_UI_PUBLIC_PAYMENT_URL: $(PAYMENT_UI_PUBLIC_PAYMENT_URL)
 
       - task: PublishTestResults@2

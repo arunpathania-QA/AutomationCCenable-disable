@@ -30,10 +30,16 @@ const missing = required.filter((name) => {
   return !value || /^\$\([^)]*\)$/.test(value);
 });
 if (missing.length > 0) {
+  const onlyPassword =
+    missing.length === 1 && missing[0] === 'PAYMENT_UI_REGISTRATION_PASSWORD';
   fail(
     `Missing Payment UI variable(s) for "${environment}": ${missing.join(', ')}. ` +
-      'Add them to the same MOL variable group for this environment (Engagifii-MOL-Support / QA / Hotfix) ' +
-      'and authorize the pipeline.',
+      (onlyPassword
+        ? 'Add PAYMENT_UI_REGISTRATION_PASSWORD (secret, same value on support/qa/hotfix) to Engagifii-MOL-' +
+          `${environment === 'support' ? 'Support' : environment === 'qa' ? 'QA' : 'Hotfix'}. ` +
+          'Other PAYMENT_UI_* and PRECREATED_* values are set in azure-pipelines.yml.'
+        : 'Add missing names to the MOL variable group for this environment or azure-pipelines.yml. ') +
+      'See docs/azure-devops-payment-ui-variables.md',
   );
 }
 
