@@ -1,0 +1,67 @@
+# Payment UI — Preview 8 (registrant card popup validation)
+#
+# Manual pipeline: create a pipeline in Azure DevOps pointing at this file.
+# Requires variable group (suggested name: Engagifii-PaymentUI-Preview8) with at least:
+#   BASE_URL, PAYMENT_UI_REGISTRATION_EMAIL, PAYMENT_UI_REGISTRATION_PASSWORD (secret),
+#   PAYMENT_UI_PARTICIPANT_MATCH, PAYMENT_UI_FINANCE_ORG_NAME, PRECREATED_EVENT_KEY
+#
+# Does not run on commit/PR by default (same pattern as MOL pipeline).
+
+trigger: none
+pr: none
+
+variables:
+  - group: Engagifii-PaymentUI-Preview8
+  - name: TEST_ENV
+    value: preview8
+  - name: projectDir
+    value: '.'
+  - name: NODE_VERSION
+    value: '22.x'
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: payment_ui_preview8
+    displayName: Payment UI Preview 8
+    timeoutInMinutes: 120
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: Install Node.js $(NODE_VERSION)
+        inputs:
+          versionSpec: $(NODE_VERSION)
+
+      - script: npm ci
+        displayName: Install dependencies
+        workingDirectory: $(projectDir)
+
+      - script: npx playwright install --with-deps chromium
+        displayName: Install Playwright Chromium
+        workingDirectory: $(projectDir)
+
+      - script: npx playwright test -c playwright.payment-ui.config.ts --workers=1
+        displayName: Run Payment UI Preview 8
+        workingDirectory: $(projectDir)
+        env:
+          TEST_ENV: $(TEST_ENV)
+          BASE_URL: $(BASE_URL)
+          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
+          PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
+          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
+          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
+          PRECREATED_EVENT_KEY: $(PRECREATED_EVENT_KEY)
+          PRECREATED_EVENT_NAME: $(PRECREATED_EVENT_NAME)
+          CI: 'true'
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Payment UI HTML report
+        condition: always()
+        continueOnError: true
+        inputs:
+          targetPath: playwright-report/payment-ui
+          artifact: payment-ui-preview8-report
+          publishLocation: pipeline
