@@ -44,18 +44,22 @@ export function loadPaymentUiEnvironment(): PaymentUiEnvironmentName {
   }
   process.env.TEST_ENV = selected;
 
+  const isCi = !!(process.env.CI?.trim() || process.env.TF_BUILD?.trim());
   const envFile = path.join(projectRoot, 'env', `${selected}.env`);
   if (!fs.existsSync(envFile)) {
-    throw new Error(
-      `Missing ${envFile}. Copy env/${selected}.env.example to env/${selected}.env (Preview 8: BASE_URL=https://aasb.engagifii-preview8.com/).`,
-    );
+    if (!isCi) {
+      throw new Error(
+        `Missing ${envFile}. Copy env/${selected}.env.example to env/${selected}.env (Preview 8: BASE_URL=https://aasb.engagifii-preview8.com/).`,
+      );
+    }
+  } else {
+    // Local: file wins over stale shell vars. CI/Azure: pipeline variables win; file only fills gaps (e.g. copied .example).
+    applyEnvFile(envFile, { override: !isCi });
   }
-  // File wins over stale shell BASE_URL / TEST_ENV from support runs.
-  applyEnvFile(envFile, { override: true });
   if (selected === 'support') {
     applyEnvFile(path.join(projectRoot, '.env'));
   }
-  applyEnvFile(path.join(projectRoot, 'env', 'payment-ui', `${selected}.env`), { override: true });
+  applyEnvFile(path.join(projectRoot, 'env', 'payment-ui', `${selected}.env`), { override: !isCi });
 
   if (!process.env.BASE_URL?.trim()) {
     throw new Error(

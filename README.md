@@ -83,12 +83,14 @@ environments; only `BASE_URL` differs.**
 
 ### Azure DevOps pipeline (`azure-pipelines.yml`)
 Manual only (no commit or pull-request triggers, because every run creates real registrations).
-Parameters: **ENV** (support / qa / hotfix, default support).
+Parameters: **ENV** (support / qa / hotfix, default support) and **SUITE** (`mol` | `payment-ui` | `both`, default `mol`).
 Agent: **Microsoft-hosted** `ubuntu-24.04` (no self-hosted pool).
-Steps: Node 22, `npm ci`, `npx playwright install --with-deps chromium`, `npm run typecheck`, a names-only check of the
-variable group (`scripts/check-azure-variables.js`), then `npm run test:mol` (one worker, serial: ACSBA tests 1-4, then
-AAAA tests 1-4). JUnit results, the HTML report and the test artifacts (screenshots, traces) are published even when the
-tests fail. The `.auth` folder and `.env*` files are never published.
+Steps: Node 22, `npm ci`, Playwright Chromium, `typecheck`, then either `npm run test:mol`, `npm run test:payment-ui`, or both
+depending on **SUITE**. JUnit, HTML reports and test artifacts are published even when tests fail.
+
+For **payment-ui** or **both**, add to the same MOL variable group: `PAYMENT_UI_REGISTRATION_EMAIL`,
+`PAYMENT_UI_REGISTRATION_PASSWORD` (secret), `PAYMENT_UI_PARTICIPANT_MATCH`, `PAYMENT_UI_FINANCE_ORG_NAME`, and
+optional `PRECREATED_EVENT_*`. See [PAYMENT_UI.md](./PAYMENT_UI.md).
 
 Setup (once):
 1. Pipelines > Library > create the variable groups `Engagifii-MOL-Support`, `Engagifii-MOL-QA`, `Engagifii-MOL-Hotfix`, each with
@@ -96,7 +98,7 @@ Setup (once):
    three groups; `BASE_URL` is the environment's own URL (table above). Lock (secret) **both** `LOGIN_USERNAME` and
    `LOGIN_PASSWORD`: Azure DevOps prints non-secret values of a script step's `env:` block in the log.
 2. Pipelines > New pipeline > choose the repository > Existing Azure Pipelines YAML file > `azure-pipelines.yml`.
-3. Run pipeline: choose **ENV** (support, qa or hotfix). The first run asks to permit each variable group.
+3. Run pipeline: choose **ENV** and **SUITE** (use **payment-ui** for the registrant card suite only). The first run asks to permit each variable group.
 4. Artifact retention is set per project (Project settings > Pipelines > Settings > Retention) and applies to all
    published artifacts; the Tests tab keeps JUnit results by the project's test retention.
 

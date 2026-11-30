@@ -1,18 +1,18 @@
-# Engagifii MOL - Event Payment Check (Playwright)
+# Engagifii Playwright — MOL Event Payment Check and/or Payment UI (registrant card validation)
 #
-# MANUAL pipeline: "Run pipeline" > choose the environment (Support, QA or Hotfix).
-# There are no triggers on purpose: every run creates REAL registrations (ACSBA, then AAAA) in the chosen
-# environment, so it must never start by itself on a commit or pull request.
+# MANUAL pipeline: Run pipeline > choose ENV (support | qa | hotfix) and SUITE (mol | payment-ui | both).
+# No triggers on commit/PR: runs create real registrations.
 #
-# One codebase, three environments. Each environment has its own MOL variable group (separate from any Admin groups),
-# all with the SAME variable names (BASE_URL, LOGIN_USERNAME, LOGIN_PASSWORD (secret)):
+# MOL variable groups (BASE_URL, LOGIN_USERNAME, LOGIN_PASSWORD):
 #   support -> Engagifii-MOL-Support | qa -> Engagifii-MOL-QA | hotfix -> Engagifii-MOL-Hotfix
 #
-# This file expects to sit in the root of the repository that contains package.json. If the project is in a
-# sub folder of the repository, change `projectDir` below.
+# Payment UI on the same groups — also add (mark password secret):
+#   PAYMENT_UI_REGISTRATION_EMAIL, PAYMENT_UI_REGISTRATION_PASSWORD,
+#   PAYMENT_UI_PARTICIPANT_MATCH, PAYMENT_UI_FINANCE_ORG_NAME,
+#   optional: PRECREATED_EVENT_KEY, PRECREATED_EVENT_NAME, PRECREATED_EVENT_ID
 
-trigger: none # no run on commits
-pr: none # no run on pull requests
+trigger: none
+pr: none
 
 parameters:
   - name: ENV
@@ -23,11 +23,16 @@ parameters:
       - support
       - qa
       - hotfix
+  - name: SUITE
+    displayName: Test suite
+    type: string
+    default: mol
+    values:
+      - mol
+      - payment-ui
+      - both
+
 variables:
-  # MOL-only variable groups, separate from any Admin groups. The names are mixed case, so each is selected by the
-  # ENV parameter. BASE_URL comes ONLY from the selected group; the YAML defines no BASE_URL of its own.
-  #   support -> Engagifii-MOL-Support | qa -> Engagifii-MOL-QA | hotfix -> Engagifii-MOL-Hotfix
-  # Every group holds the same variable names: BASE_URL, LOGIN_USERNAME, LOGIN_PASSWORD (both credentials secret).
   - ${{ if eq(parameters.ENV, 'support') }}:
     - group: Engagifii-MOL-Support
   - ${{ if eq(parameters.ENV, 'qa') }}:
@@ -45,13 +50,12 @@ pool:
   vmImage: ubuntu-24.04
 
 jobs:
-  - job: mol_payment_check
-    displayName: MOL payment check (${{ parameters.ENV }})
-    timeoutInMinutes: 90
+  - job: playwright
+    displayName: Playwright ${{ parameters.SUITE }} (${{ parameters.ENV }})
+    timeoutInMinutes: 120
     steps:
       - checkout: self
         clean: true
-        # Registration state (.auth) is local to the agent and is never uploaded, so nothing is carried over.
 
       - task: NodeTool@0
         displayName: Install Node.js $(NODE_VERSION)
@@ -70,9 +74,9 @@ jobs:
         displayName: Typecheck
         workingDirectory: $(projectDir)
 
-      # Secrets are not passed to scripts automatically; they are mapped explicitly, only into the steps that need them.
       - script: node scripts/check-azure-variables.js
-        displayName: Check the variable group is complete (names only)
+        displayName: Check MOL variable group (names only)
+        condition: or(eq('${{ parameters.SUITE }}', 'mol'), eq('${{ parameters.SUITE }}', 'both'))
         workingDirectory: $(projectDir)
         env:
           TEST_ENV: $(TEST_ENV)
@@ -80,10 +84,30 @@ jobs:
           LOGIN_USERNAME: $(LOGIN_USERNAME)
           LOGIN_PASSWORD: $(LOGIN_PASSWORD)
 
-      # One worker, serial: ACSBA tests 1-4, then AAAA tests 1-4, in ONE browser session with ONE login.
-      # Headless is automatic on an Azure DevOps agent (TF_BUILD is set) - see utils/browser-settings.ts.
+      - script: |
+          cp "env/${{ parameters.ENV }}.env.example" "env/${{ parameters.ENV }}.env" 2>/dev/null || cp env/support.env.example "env/${{ parameters.ENV }}.env"
+        displayName: Bootstrap Payment UI env file from example (no secrets)
+        condition: or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both'))
+        workingDirectory: $(projectDir)
+
+      - script: node scripts/check-azure-payment-ui-variables.js
+        displayName: Check Payment UI variable group (names only)
+        condition: or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both'))
+        workingDirectory: $(projectDir)
+        env:
+          TEST_ENV: $(TEST_ENV)
+          BASE_URL: $(BASE_URL)
+          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
+          PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
+          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
+          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
+          PRECREATED_EVENT_KEY: $(PRECREATED_EVENT_KEY)
+          PRECREATED_EVENT_NAME: $(PRECREATED_EVENT_NAME)
+          PRECREATED_EVENT_ID: $(PRECREATED_EVENT_ID)
+
       - script: npm run test:mol
-        displayName: Run MOL tests (${{ parameters.ENV }})
+        displayName: Run MOL event-payment-check (${{ parameters.ENV }})
+        condition: or(eq('${{ parameters.SUITE }}', 'mol'), eq('${{ parameters.SUITE }}', 'both'))
         workingDirectory: $(projectDir)
         env:
           TEST_ENV: ${{ parameters.ENV }}
@@ -92,27 +116,61 @@ jobs:
           LOGIN_USERNAME: $(LOGIN_USERNAME)
           LOGIN_PASSWORD: $(LOGIN_PASSWORD)
 
-      # ---- Always published, also when the tests failed -------------------------------------------------------
-      # Never published: the ".auth" folder (participant and registration information) and any ".env" file.
+      - script: npm run test:payment-ui
+        displayName: Run Payment UI tests (${{ parameters.ENV }})
+        condition: or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both'))
+        workingDirectory: $(projectDir)
+        env:
+          TEST_ENV: ${{ parameters.ENV }}
+          CI: 'true'
+          BASE_URL: $(BASE_URL)
+          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
+          PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
+          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
+          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
+          PRECREATED_EVENT_KEY: $(PRECREATED_EVENT_KEY)
+          PRECREATED_EVENT_NAME: $(PRECREATED_EVENT_NAME)
+          PRECREATED_EVENT_ID: $(PRECREATED_EVENT_ID)
+          PAYMENT_UI_PUBLIC_PAYMENT_URL: $(PAYMENT_UI_PUBLIC_PAYMENT_URL)
 
       - task: PublishTestResults@2
-        displayName: Publish JUnit results (Tests tab)
-        condition: succeededOrFailed()
+        displayName: Publish MOL JUnit (Tests tab)
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'mol'), eq('${{ parameters.SUITE }}', 'both')))
         inputs:
           testResultsFormat: JUnit
           testResultsFiles: reports/junit/results.xml
           searchFolder: $(projectDir)
           testRunTitle: MOL payment check - ${{ parameters.ENV }} - $(Build.BuildNumber)
           mergeTestResults: true
-          failTaskOnFailedTests: false # the test step above already fails the run
+          failTaskOnFailedTests: false
+
+      - task: PublishTestResults@2
+        displayName: Publish Payment UI JUnit (Tests tab)
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: reports/payment-ui/${{ parameters.ENV }}/junit/results.xml
+          searchFolder: $(projectDir)
+          testRunTitle: Payment UI - ${{ parameters.ENV }} - $(Build.BuildNumber)
+          mergeTestResults: true
+          failTaskOnFailedTests: false
 
       - task: PublishPipelineArtifact@1
-        displayName: Publish Playwright HTML report
-        condition: succeededOrFailed()
+        displayName: Publish MOL HTML report
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'mol'), eq('${{ parameters.SUITE }}', 'both')))
         continueOnError: true
         inputs:
           targetPath: $(projectDir)/reports/html
-          artifact: playwright-html-report-${{ parameters.ENV }}-$(Build.BuildId)-attempt$(System.JobAttempt)
+          artifact: mol-html-report-${{ parameters.ENV }}-$(Build.BuildId)
+          publishLocation: pipeline
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Payment UI HTML report
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
+        continueOnError: true
+        inputs:
+          targetPath: $(projectDir)/reports/payment-ui/${{ parameters.ENV }}/html
+          artifact: payment-ui-html-report-${{ parameters.ENV }}-$(Build.BuildId)
           publishLocation: pipeline
 
       - task: PublishPipelineArtifact@1
@@ -121,5 +179,5 @@ jobs:
         continueOnError: true
         inputs:
           targetPath: $(projectDir)/test-results
-          artifact: playwright-test-results-${{ parameters.ENV }}-$(Build.BuildId)-attempt$(System.JobAttempt)
+          artifact: playwright-test-results-${{ parameters.SUITE }}-${{ parameters.ENV }}-$(Build.BuildId)
           publishLocation: pipeline
