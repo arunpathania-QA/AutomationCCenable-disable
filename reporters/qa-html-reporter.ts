@@ -45,7 +45,11 @@ function collectSteps(steps: TestStep[]): string[] {
         continue;
       }
       // Prefer business steps created with test.step(...)
-      if (/^Step\s+\d+:/i.test(step.title) || /^(Open|Submit|Verify|Create|Enable|Add|Navigate)/i.test(step.title)) {
+      if (
+        /^(TC-|PV-)/i.test(step.title) ||
+        /^Step\s+\d+:/i.test(step.title) ||
+        /^(Open|Submit|Verify|Create|Enable|Add|Navigate|Assert|My Transactions|Pay Now)/i.test(step.title)
+      ) {
         lines.push(step.title);
         continue;
       }
@@ -69,9 +73,12 @@ class QaHtmlReporter implements Reporter {
   private startedAt = new Date();
 
   onBegin(config: FullConfig, _suite: Suite) {
-    this.outputDir = config.reporter.find((item) => Array.isArray(item) && item[0] === 'html')
-      ? path.resolve(process.cwd(), 'playwright-report')
-      : path.resolve(process.cwd(), 'playwright-report');
+    const htmlReporter = config.reporter.find((item) => Array.isArray(item) && item[0] === 'html');
+    const folder =
+      htmlReporter && Array.isArray(htmlReporter) && typeof htmlReporter[1] === 'object'
+        ? (htmlReporter[1] as { outputFolder?: string }).outputFolder
+        : undefined;
+    this.outputDir = path.resolve(process.cwd(), folder ?? 'playwright-report');
     this.startedAt = new Date();
   }
 

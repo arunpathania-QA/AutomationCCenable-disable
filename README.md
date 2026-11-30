@@ -138,6 +138,7 @@ LOGIN_PASSWORD=<MOL password>
 | Run only **2026-2027 ACSBA Membership** (creates one registration) | `npm run test:mol:acsba` |
 | Run only **2026-27 AAAA Membership** (creates one registration) | `npm run test:mol:aaaa` |
 | Run both events in QA / Hotfix / Support | `npm run test:mol:qa` / `npm run test:mol:hotfix` / `npm run test:mol:support` |
+| **Payment UI** suite (registrant login, 7 serial tests — see [PAYMENT_UI.md](./PAYMENT_UI.md)) | `npm run test:payment-ui` (Support) / `npm run test:payment-ui:preview8:headed` |
 | Run everything headed, one worker | `npm run test:headed` |
 | Run everything without opening a browser window | `npm test` (or `HEADLESS=true npm run test:mol`) |
 | Open the HTML report | `npm run test:report` |

@@ -38,7 +38,7 @@ function isEnvironmentName(value: string): value is PaymentUiEnvironmentName {
  * Requires BASE_URL plus either registrant creds or legacy admin LOGIN_*.
  */
 export function loadPaymentUiEnvironment(): PaymentUiEnvironmentName {
-  const selected = (process.env.TEST_ENV?.trim() || 'preview8').toLowerCase();
+  const selected = (process.env.TEST_ENV?.trim() || 'support').toLowerCase();
   if (!isEnvironmentName(selected)) {
     throw new Error(`TEST_ENV must be one of: ${ENVIRONMENTS.join(', ')}.`);
   }
@@ -90,5 +90,5 @@ export function currentTestEnvironment(): PaymentUiEnvironmentName {
   if (value && isEnvironmentName(value)) {
     return value;
   }
-  return 'preview8';
+  return 'support';
 }

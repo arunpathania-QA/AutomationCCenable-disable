@@ -1,27 +1,56 @@
-# Payment UI — Preview 8 (Event-Decouple suite)
+# Payment UI (Event-Decouple suite)
 
-Playwright suite migrated from **Event-Decouple** (`feature/payment-ui-preview8`). It runs **alongside** the existing MOL **event-payment-check** tests; configs do not overlap.
+Playwright suite migrated from **Event-Decouple** (`feature/payment-ui-preview8`). It lives **next to** MOL **event-payment-check** — different config, pages, and login (registrant vs MOL admin), but the same **TEST_ENV** switch pattern.
+
+## How it fits this repo
+
+| | **event-payment-check** (MOL) | **Payment UI** |
+|---|---|---|
+| Config | `playwright.config.ts` | `playwright.payment-ui.config.ts` |
+| Tests | `tests/events/event-payment-check.spec.ts` | `tests/PaymentUiTest/payment-ui-preview8.spec.ts` |
+| Env files | `.env` + `.env.qa` / `.env.hotfix` | `env/<TEST_ENV>.env` (+ optional `env/payment-ui/<TEST_ENV>.env`) |
+| Login | `LOGIN_USERNAME` / `LOGIN_PASSWORD` (MOL) | `PAYMENT_UI_REGISTRATION_EMAIL` / `PAYMENT_UI_REGISTRATION_PASSWORD` |
+| Session | One shared MOL page, **4 tests × N events** | One shared registrant page, **7 tests** (1 registration + 6 payment matrix cases) |
+| Reports | `reports/html`, `reports/junit/results.xml` | `reports/payment-ui/<env>/html`, `reports/payment-ui/<env>/junit/results.xml`, `qa-report.html` |
+
+**Why you previously saw only one test:** the migrated suite used a single `test()` with many `test.step()` calls. Playwright’s HTML and Azure JUnit reporters count **tests**, not steps. The suite is now split the same way as MOL: one Playwright test per matrix case (`TC-PAY-UI-REG-001`, `PV-*`), serial `describe`, shared handoff.
 
 ## Run locally
 
-1. Copy `env/preview8.env.example` → `env/preview8.env` and set registrant + event values (never commit `env/preview8.env`).
-2. Optional overrides: `env/payment-ui/preview8.env`.
+1. Copy `env/<TEST_ENV>.env.example` → `env/<TEST_ENV>.env` (never commit `env/*.env`).
+2. Set `PAYMENT_UI_REGISTRATION_PASSWORD` and event fields (`PRECREATED_EVENT_*`).
+
+**Support (same TEST_ENV as default MOL):**
 
 ```powershell
-# Windows
-.\scripts\payment-ui-preview8-headed.ps1
+npm run test:payment-ui
+# or
+npm run test:payment-ui:support
+npm run test:payment-ui:headed
+```
 
-# Headless
-$env:TEST_ENV = "preview8"
-npx playwright test -c playwright.payment-ui.config.ts --workers=1
+**QA / Hotfix / Preview 8:**
+
+```powershell
+npm run test:payment-ui:qa
+npm run test:payment-ui:hotfix
+npm run test:payment-ui:preview8
+npm run test:payment-ui:preview8:headed
+```
+
+View report:
+
+```powershell
+# After support run:
+npm run test:report:payment-ui
+# Or: npx playwright show-report reports/payment-ui/preview8/html
 ```
 
 ## CI
 
-Create an Azure DevOps pipeline from **`azure-pipelines-payment-ui-preview8.yml`** (manual trigger). Variable group: **`Engagifii-PaymentUI-Preview8`** (see comments in that file).
+- Preview 8: **`azure-pipelines-payment-ui-preview8.yml`** — variable group **`Engagifii-PaymentUI-Preview8`**
+- MOL pipelines unchanged (`azure-pipelines.yml`).
 
 ## Layout
 
-Same paths as Event-Decouple: `tests/PaymentUiTest/`, `pages/MyTransactionPaget/`, `pages/MyRegstrationtPages/`, `pages/RegistrationtProcess/`, `pages/Abstract/`, etc.
-
-MOL tests remain under `tests/events/event-payment-check.spec.ts` and root `playwright.config.ts`.
+Event-Decouple paths: `tests/PaymentUiTest/`, `pages/MyTransactionPaget/`, `pages/MyRegstrationtPages/`, `pages/RegistrationtProcess/`, `pages/Abstract/`, etc.

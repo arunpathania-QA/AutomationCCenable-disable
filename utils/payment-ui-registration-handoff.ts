@@ -2,9 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { RegistrationIdentity } from '../pages/registration-detail.page';
+import { currentTestEnvironment } from './payment-ui-environment';
 
 const AUTH_DIR = path.resolve(__dirname, '..', 'playwright', '.auth');
-export const PAYMENT_UI_HANDOFF_PATH = path.join(AUTH_DIR, 'payment-ui-registration-handoff.json');
+
+export function paymentUiHandoffPath(env = currentTestEnvironment()): string {
+  return path.join(AUTH_DIR, `payment-ui-registration-handoff-${env}.json`);
+}
 
 export type PaymentUiRegistrationHandoff = RegistrationIdentity & {
   eventName: string;
@@ -24,17 +28,19 @@ export function savePaymentUiRegistrationHandoff(
   payload: PaymentUiRegistrationHandoff,
 ): PaymentUiRegistrationHandoff {
   fs.mkdirSync(AUTH_DIR, { recursive: true });
-  fs.writeFileSync(PAYMENT_UI_HANDOFF_PATH, JSON.stringify(payload, null, 2));
+  const filePath = paymentUiHandoffPath();
+  fs.writeFileSync(filePath, JSON.stringify(payload, null, 2));
   return payload;
 }
 
 export function readPaymentUiRegistrationHandoff(): PaymentUiRegistrationHandoff {
-  if (!fs.existsSync(PAYMENT_UI_HANDOFF_PATH)) {
+  const filePath = paymentUiHandoffPath();
+  if (!fs.existsSync(filePath)) {
     throw new Error(
-      `No Payment UI handoff at ${PAYMENT_UI_HANDOFF_PATH}. Run tests/PaymentUiTest/payment-ui-preview8.spec.ts first.`,
+      `No Payment UI handoff at ${filePath}. Run the Payment UI registration test (TC-PAY-UI-REG-001) first.`,
     );
   }
-  return JSON.parse(fs.readFileSync(PAYMENT_UI_HANDOFF_PATH, 'utf8')) as PaymentUiRegistrationHandoff;
+  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as PaymentUiRegistrationHandoff;
 }
 
 export function requireInvoiceSearchId(handoff: PaymentUiRegistrationHandoff): string {
@@ -43,7 +49,7 @@ export function requireInvoiceSearchId(handoff: PaymentUiRegistrationHandoff): s
   const fromEnv = process.env.PAYMENT_UI_INVOICE_SEARCH_ID?.trim();
   if (fromEnv) return fromEnv;
   throw new Error(
-    'invoiceSearchId missing from handoff. Re-run payment-ui-preview8.spec.ts or set PAYMENT_UI_INVOICE_SEARCH_ID.',
+    'invoiceSearchId missing from handoff. Re-run TC-PAY-UI-REG-001 or set PAYMENT_UI_INVOICE_SEARCH_ID.',
   );
 }
 
