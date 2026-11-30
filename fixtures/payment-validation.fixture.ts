@@ -63,11 +63,16 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
   failureEvidence: [
     async ({ paymentUiContext, paymentUiPage }, use, testInfo) => {
       void paymentUiPage;
-      await paymentUiContext.tracing.start({ screenshots: true, snapshots: true });
+      const inCi = !!(process.env.CI?.trim() || process.env.TF_BUILD?.trim());
+      if (!inCi) {
+        await paymentUiContext.tracing.start({ screenshots: true, snapshots: true });
+      }
       await use();
       const failed = testInfo.status !== testInfo.expectedStatus;
       if (!failed) {
-        await paymentUiContext.tracing.stop().catch(() => undefined);
+        if (!inCi) {
+          await paymentUiContext.tracing.stop().catch(() => undefined);
+        }
         return;
       }
       for (const [index, openPage] of paymentUiContext.pages().entries()) {
@@ -78,6 +83,9 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         } catch {
           // Evidence is best-effort.
         }
+      }
+      if (inCi) {
+        return;
       }
       const tracePath = testInfo.outputPath('trace.zip');
       try {

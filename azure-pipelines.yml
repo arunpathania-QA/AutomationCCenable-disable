@@ -164,10 +164,22 @@ jobs:
           artifact: mol-html-report-${{ parameters.ENV }}-$(Build.BuildId)
           publishLocation: pipeline
 
-      - task: PublishPipelineArtifact@1
-        displayName: Publish Payment UI HTML report
+      - script: |
+          set -e
+          HTML_DIR="reports/payment-ui/${{ parameters.ENV }}/html"
+          if [ ! -f "$HTML_DIR/index.html" ]; then
+            echo "##vso[task.logissue type=error]Missing Playwright HTML report at $HTML_DIR/index.html — check TEST_ENV matches parameters.ENV."
+            ls -la "reports/payment-ui/${{ parameters.ENV }}" 2>/dev/null || ls -la reports/payment-ui 2>/dev/null || true
+            exit 1
+          fi
+          echo "Playwright HTML report ready: $HTML_DIR (open index.html or qa-report.html)"
+        displayName: Verify Payment UI HTML report exists
         condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
-        continueOnError: true
+        workingDirectory: $(projectDir)
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Payment UI HTML report (index.html + qa-report.html)
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
         inputs:
           targetPath: $(projectDir)/reports/payment-ui/${{ parameters.ENV }}/html
           artifact: payment-ui-html-report-${{ parameters.ENV }}-$(Build.BuildId)
@@ -175,9 +187,18 @@ jobs:
 
       - task: PublishPipelineArtifact@1
         displayName: Publish test artifacts (screenshots, traces)
-        condition: succeededOrFailed()
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'mol'), eq('${{ parameters.SUITE }}', 'both')))
         continueOnError: true
         inputs:
           targetPath: $(projectDir)/test-results
           artifact: playwright-test-results-${{ parameters.SUITE }}-${{ parameters.ENV }}-$(Build.BuildId)
+          publishLocation: pipeline
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Payment UI failure output (lightweight, no CI traces)
+        condition: and(failed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
+        continueOnError: true
+        inputs:
+          targetPath: $(projectDir)/test-results/payment-ui
+          artifact: payment-ui-failures-${{ parameters.ENV }}-$(Build.BuildId)
           publishLocation: pipeline
