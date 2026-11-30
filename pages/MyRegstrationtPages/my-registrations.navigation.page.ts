@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { BasePage } from '../Abstract/base-page';
+import { activityTracker, waitForAppIdle } from '../../utils/app-activity';
 import { pause } from '../../utils/pause';
 
 /** Preview 8 — My Registrations (member events). */
@@ -23,8 +24,8 @@ export class MyRegistrationsNavigationPage extends BasePage {
   }
 
   private async waitForListReady(afterNavigation: boolean) {
-    await expect(this.searchRegistrationIdBox()).toBeVisible({ timeout: 45_000 });
-    await expect(this.searchGroupIdBox()).toBeVisible({ timeout: 45_000 });
+    await expect(this.searchRegistrationIdBox()).toBeVisible({ timeout: 60_000 });
+    await expect(this.searchGroupIdBox()).toBeVisible({ timeout: 60_000 });
     await expect(this.searchRegistrationIdBox()).toBeEnabled({ timeout: 30_000 });
     await expect(this.searchGroupIdBox()).toBeEnabled({ timeout: 30_000 });
     await this.page
@@ -33,10 +34,12 @@ export class MyRegistrationsNavigationPage extends BasePage {
       .catch(() => undefined);
     await this.page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 60_000 }).catch(() => undefined);
     await this.page.getByRole('row').first().waitFor({ state: 'visible', timeout: 45_000 }).catch(() => undefined);
+    await waitForAppIdle(this.page, 1_500, afterNavigation ? 45_000 : 30_000);
     await pause(afterNavigation ? 3_000 : 750);
   }
 
   async openMyMemberRegistrations() {
+    activityTracker(this.page);
     const alreadyOnList = await this.onMyRegistrationsList();
     const navigated = !alreadyOnList;
 

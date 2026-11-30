@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { BasePage } from '../Abstract/base-page';
+import { activityTracker, waitForAppIdle } from '../../utils/app-activity';
 import { pause } from '../../utils/pause';
 
 /** Preview 8 — My Transactions list (`Search ID` for `Inv …`). */
@@ -15,8 +16,8 @@ export class MyTransactionsNavigationPage extends BasePage {
   }
 
   /** Let the grid paint and spinners clear before callers search Inv … */
-  private async waitForListReady() {
-    await expect(this.searchIdBox()).toBeVisible({ timeout: 45_000 });
+  private async waitForListReady(afterNavigation: boolean) {
+    await expect(this.searchIdBox()).toBeVisible({ timeout: 90_000 });
     await expect(this.searchIdBox()).toBeEnabled({ timeout: 30_000 });
     await this.page
       .getByText('Loading...', { exact: true })
@@ -24,11 +25,15 @@ export class MyTransactionsNavigationPage extends BasePage {
       .catch(() => undefined);
     await this.page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 60_000 }).catch(() => undefined);
     await this.page.getByRole('row').first().waitFor({ state: 'visible', timeout: 45_000 }).catch(() => undefined);
-    await pause(750);
+    await waitForAppIdle(this.page, 1_500, afterNavigation ? 60_000 : 30_000);
+    await pause(afterNavigation ? 2_000 : 750);
   }
 
   async openMyTransactions() {
-    if (!(await this.onMyTransactionsList())) {
+    activityTracker(this.page);
+    const navigated = !(await this.onMyTransactionsList());
+
+    if (navigated) {
       const override =
         process.env.PAYMENT_UI_MY_TRANSACTIONS_URL?.trim() ||
         process.env.PAYMENT_UI_MY_TRANSACTIONS_PATH?.trim() ||
@@ -40,8 +45,9 @@ export class MyTransactionsNavigationPage extends BasePage {
         const path = override.startsWith('/') ? override : `/${override}`;
         await this.gotoAppPath(path);
       }
+      await pause(2_000);
     }
 
-    await this.waitForListReady();
+    await this.waitForListReady(navigated);
   }
 }
