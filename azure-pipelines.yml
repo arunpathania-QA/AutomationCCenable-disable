@@ -122,7 +122,7 @@ jobs:
           LOGIN_USERNAME: $(LOGIN_USERNAME)
           LOGIN_PASSWORD: $(LOGIN_PASSWORD)
 
-      - script: npm run test:payment-ui
+      - script: npx playwright test -c playwright.payment-ui.config.ts --workers=1
         displayName: Run Payment UI tests (${{ parameters.ENV }})
         condition: or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both'))
         workingDirectory: $(projectDir)

@@ -16,7 +16,7 @@
     "test:mol:support": "cross-env TEST_ENV=support npm run test:mol",
     "test:mol:qa": "cross-env TEST_ENV=qa npm run test:mol",
     "test:mol:hotfix": "cross-env TEST_ENV=hotfix npm run test:mol",
-    "test:payment-ui": "cross-env TEST_ENV=support playwright test -c playwright.payment-ui.config.ts --workers=1",
+    "test:payment-ui": "playwright test -c playwright.payment-ui.config.ts --workers=1",
     "test:payment-ui:support": "cross-env TEST_ENV=support playwright test -c playwright.payment-ui.config.ts --workers=1",
     "test:payment-ui:qa": "cross-env TEST_ENV=qa playwright test -c playwright.payment-ui.config.ts --workers=1",
     "test:payment-ui:hotfix": "cross-env TEST_ENV=hotfix playwright test -c playwright.payment-ui.config.ts --workers=1",

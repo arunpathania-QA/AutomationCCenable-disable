@@ -23,8 +23,9 @@ Playwright suite migrated from **Event-Decouple** (`feature/payment-ui-preview8`
 **Support (same TEST_ENV as default MOL):**
 
 ```powershell
+# Inherit TEST_ENV from shell (pipeline sets this; local default is support via env file if unset)
 npm run test:payment-ui
-# or
+# or explicit:
 npm run test:payment-ui:support
 npm run test:payment-ui:headed
 ```

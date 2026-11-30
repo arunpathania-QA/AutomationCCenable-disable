@@ -21,7 +21,9 @@ import { currentTestEnvironment } from '../../utils/payment-ui-environment';
  * Structure matches `tests/events/event-payment-check.spec.ts`: several named tests in one serial
  * describe, one registrant session, shared handoff between tests.
  */
-const runEnv = currentTestEnvironment();
+function paymentUiEnvLabel(): string {
+  return currentTestEnvironment();
+}
 
 /** In-memory handoff for tests 2+ in the same worker (file backup for debugging). */
 const handoffStore: { current?: PaymentUiRegistrationHandoff } = {};
@@ -37,7 +39,7 @@ function requireHandoff(): PaymentUiRegistrationHandoff {
   return fromDisk;
 }
 
-test.describe(`Payment UI Validation — ${runEnv}`, () => {
+test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
   test.describe.configure({ mode: 'serial' });
 
   test('TC-PAY-UI-REG-001 — Complete registration on pre-created event', async ({
@@ -71,12 +73,12 @@ test.describe(`Payment UI Validation — ${runEnv}`, () => {
         registrantEmail: registrant.email,
         participantMatch: registrant.participantMatch,
         financeOrgName,
-        testEnv: runEnv,
+        testEnv: paymentUiEnvLabel(),
       },
     });
 
     note('event', target.eventName);
-    note('test-env', runEnv);
+    note('test-env', paymentUiEnvLabel());
 
     paymentGuard.attach(page);
 
