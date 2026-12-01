@@ -16,7 +16,15 @@
     "test:mol:support": "cross-env TEST_ENV=support npm run test:mol",
     "test:mol:qa": "cross-env TEST_ENV=qa npm run test:mol",
     "test:mol:hotfix": "cross-env TEST_ENV=hotfix npm run test:mol",
+    "test:payment-ui": "playwright test -c playwright.payment-ui.config.ts --workers=1",
+    "test:payment-ui:support": "cross-env TEST_ENV=support playwright test -c playwright.payment-ui.config.ts --workers=1",
+    "test:payment-ui:qa": "cross-env TEST_ENV=qa playwright test -c playwright.payment-ui.config.ts --workers=1",
+    "test:payment-ui:hotfix": "cross-env TEST_ENV=hotfix playwright test -c playwright.payment-ui.config.ts --workers=1",
+    "test:payment-ui:preview8": "cross-env TEST_ENV=preview8 playwright test -c playwright.payment-ui.config.ts --workers=1",
+    "test:payment-ui:headed": "cross-env TEST_ENV=support playwright test -c playwright.payment-ui.config.ts --headed --workers=1",
+    "test:payment-ui:preview8:headed": "cross-env TEST_ENV=preview8 playwright test -c playwright.payment-ui.config.ts --headed --workers=1",
     "test:report": "playwright show-report reports/html",
+    "test:report:payment-ui": "playwright show-report reports/payment-ui/support/html",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
