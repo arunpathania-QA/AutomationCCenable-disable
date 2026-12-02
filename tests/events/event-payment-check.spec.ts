@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/base.fixture';
 import { RegistrationStore } from '../../utils/test-data';
@@ -12,6 +13,8 @@ import {
   saveRegistrationState,
   savePendingSubmission,
   updateRegistrationState,
+  registrationStateFile,
+  RegistrationState,
 } from '../../utils/registration-state';
 
 // The same four tests run once for every event listed in utils/events.ts, one event after the other, in
@@ -390,6 +393,21 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
         await myRegistrationsPage.searchByGroupId(groupId);
         await attachScreenshot(myRegistrationsPage.page, 'test3-01-my-registrations-invoice-row.png');
 
+        if (await myRegistrationsPage.actionsColumnVisible()) {
+          await test.step('Step 5a - Pay Now on the stored registration shows disabled payment options', async () => {
+            await myRegistrationsPage.expectPayNowShowsDisabledPaymentOptions(groupId);
+            note(
+              'verified',
+              `Pay Now for Group ID ${groupId} showed "Payment Options Not Available" and returned to My Registrations.`
+            );
+          });
+        } else {
+          note(
+            'limitation',
+            'The Actions column is not shown on My Registrations, so the Pay Now check was skipped.'
+          );
+        }
+
         const { invoice, openedIn } = await myRegistrationsPage.openInvoiceFromRow(groupId, invoiceNumber);
         note('invoice-opened-in', openedIn);
 
@@ -403,6 +421,16 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
           await invoice.expectRecordPaymentAbsent(invoiceNumber);
           note('verified', `"Record Payment" is absent on invoice ${invoiceNumber} opened from My Registrations.`);
         });
+
+        await test.step('Step 7 - Pay Invoice payment restriction', async () => {
+          const outcome = await invoice.expectPayInvoicePaymentRestriction(invoiceNumber);
+          note(
+            'verified',
+            outcome === 'absent'
+              ? `"Pay Invoice" is absent on invoice ${invoiceNumber} opened from My Registrations (payment restricted).`
+              : `Pay Invoice on ${invoiceNumber} showed "Payment Options Not Available" and returned to the invoice detail.`
+          );
+        });
         await invoice.close();
       });
     });
@@ -410,6 +438,28 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
     // ---------------------------------------------------------------------------
     test('My Transactions - Search Invoice and Verify Record Payment', async ({ myTransactionsPage }) => {
       note('event', event.name);
+      // A full run already has the invoice in memory. An isolated rerun of this test uses the invoice
+      // saved for this event (".auth/last-run-registration-<key>.json") and does not register again.
+      if (!store.peek()?.invoiceNumber) {
+        const saved = fs.existsSync(registrationStateFile(event.key))
+          ? (JSON.parse(fs.readFileSync(registrationStateFile(event.key), 'utf8')) as RegistrationState)
+          : undefined;
+        if (!saved?.invoiceNumber) {
+          throw new Error(
+            `No invoice number is in memory or in ${registrationStateFile(event.key)}. ` +
+              'Run the registration tests first, or keep the last-run file for this event.'
+          );
+        }
+        store.set({
+          groupId: saved.groupId,
+          registrationId: saved.registrationId,
+          registrationDetailUrl: saved.registrationDetailUrl,
+          participantName: saved.participantName,
+          invoiceNumber: saved.invoiceNumber,
+          invoiceDetailUrl: saved.invoiceDetailUrl,
+        });
+        note('stored-invoice', `Using saved invoice ${saved.invoiceNumber} for ${event.name}. No new registration.`);
+      }
       const invoiceNumber = store.requireInvoiceNumber();
 
       await test.step('Step 1 - Open My Transactions and locate the Search ID textbox', async () => {
@@ -425,6 +475,21 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
           await myTransactionsPage.searchInvoice(box, invoiceNumber);
           await attachScreenshot(myTransactionsPage.page, 'test4-01-my-transactions-invoice-search-result.png');
         });
+
+        if (await myTransactionsPage.paymentColumnVisible()) {
+          await test.step('Step 2a - Pay Invoice on the stored transaction shows disabled payment options', async () => {
+            await myTransactionsPage.expectListPayInvoiceShowsDisabledPaymentOptions(invoiceNumber);
+            note(
+              'verified',
+              `Pay Invoice for ${invoiceNumber} on My Transactions showed "Payment Options Not Available" and stayed on My Transactions.`
+            );
+          });
+        } else {
+          note(
+            'limitation',
+            'The Payment column is not shown on My Transactions, so the list Pay Invoice check was skipped.'
+          );
+        }
       });
 
       await test.step('Step 3 - Open the matching invoice', async () => {
@@ -443,6 +508,16 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
         await test.step('Step 4 - "Record Payment" must be absent (independent check)', async () => {
           await invoice.expectRecordPaymentAbsent(invoiceNumber);
           note('verified', `"Record Payment" is absent on invoice ${invoiceNumber} opened from My Transactions.`);
+        });
+
+        await test.step('Step 5 - Pay Invoice payment restriction', async () => {
+          const outcome = await invoice.expectPayInvoicePaymentRestriction(invoiceNumber);
+          note(
+            'verified',
+            outcome === 'absent'
+              ? `"Pay Invoice" is absent on invoice ${invoiceNumber} opened from My Transactions (payment restricted).`
+              : `Pay Invoice on ${invoiceNumber} (My Transactions) showed "Payment Options Not Available" and returned to the invoice detail.`
+          );
         });
         await invoice.close();
       });

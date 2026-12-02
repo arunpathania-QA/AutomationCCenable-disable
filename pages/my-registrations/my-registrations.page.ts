@@ -1,4 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
+import { expectDisabledPaymentDialog } from '../invoice/disabled-payment-dialog';
 import { InvoicePage, InvoiceOpenedIn } from '../invoice/invoice.page';
 import { activityTracker, waitForAppIdle } from '../../utils/app-activity';
 import { GROUP_ID_PATTERN, INVOICE_LINK_PATTERN, REGISTRATION_ID_PATTERN } from '../../utils/test-data';
@@ -90,6 +91,48 @@ export class MyRegistrationsPage {
       `Expected exactly one My Registrations row for Group ID ${groupId}`
     ).toHaveCount(1, { timeout: 60_000 });
     await expect(this.resultRow(groupId)).toBeVisible();
+  }
+
+  /** Actions column title. Absent on some lists; callers decide whether that skips the Pay Now check. */
+  actionsColumnHeader(): Locator {
+    return this.page
+      .getByRole('columnheader', { name: 'Actions', exact: true })
+      .or(this.page.locator('.ng2-smart-title').filter({ hasText: /^Actions$/ }));
+  }
+
+  /** True only when the Actions column is actually shown. A miss is not a test failure. */
+  async actionsColumnVisible(): Promise<boolean> {
+    return this.actionsColumnHeader()
+      .first()
+      .waitFor({ state: 'visible', timeout: 5_000 })
+      .then(() => true, () => false);
+  }
+
+  /**
+   * Opens Pay Now on the stored Group ID row and confirms payment options are disabled.
+   * Call only after {@link actionsColumnVisible} is true. Assertion failures are not caught.
+   */
+  async expectPayNowShowsDisabledPaymentOptions(groupId: string): Promise<void> {
+    await expect(this.actionsColumnHeader().first(), 'The Actions column should be visible').toBeVisible();
+
+    const row = this.resultRow(groupId);
+    await expect(row, `The My Registrations row for Group ID ${groupId} should be visible`).toBeVisible();
+    const action = row.locator('sd-invoice-action-renderer');
+    await expect(action, `The Action control for Group ID ${groupId} should be visible`).toBeVisible();
+    await expect(action.getByText('Action', { exact: true })).toBeVisible();
+
+    const menuToggle = action.locator('.btn-group > a').nth(1);
+    await expect(menuToggle, `The Action menu for Group ID ${groupId} should be visible`).toBeVisible();
+    await menuToggle.click();
+
+    const payNow = this.page.getByText('Pay Now', { exact: true });
+    await expect(payNow, `Pay Now should be visible for Group ID ${groupId}`).toBeVisible();
+    await payNow.click();
+
+    await expectDisabledPaymentDialog(this.page);
+
+    await expect(this.searchGroupId, 'The browser should remain on My Registrations').toBeVisible();
+    await expect(this.actionsColumnHeader().first(), 'The Actions column should still be visible').toBeVisible();
   }
 
   /** The single result row that contains the Group ID link. All other locators are scoped to it. */

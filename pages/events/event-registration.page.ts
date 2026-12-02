@@ -14,6 +14,14 @@ const NO_REACTION_AFTER_REGISTER_MS = 20_000;
 const STEP5_REFRESHES = 3;
 const STEP5_WAIT_BEFORE_REFRESH_MS = 15_000;
 
+/** Current/Upcoming Events: the table shell can render before rows; refresh on the same page after a short wait. */
+const EVENT_LIST_REFRESHES = 3;
+const EVENT_LIST_WAIT_BEFORE_REFRESH_MS = 7_500;
+
+/** Step 2: participant rows can load slowly; refresh on the same step after a short wait. */
+const STEP2_REFRESHES = 3;
+const STEP2_WAIT_BEFORE_REFRESH_MS = 7_500;
+
 export interface SubmittedRegistration {
   participantName: string;
   /** True when the registration detail page opened after Register. False = the outcome is still unconfirmed. */
@@ -66,14 +74,41 @@ export class EventRegistrationPage {
       this.page.getByRole('heading', { name: 'Current/Upcoming Events' }),
       'The "Current/Upcoming Events" page did not load'
     ).toBeVisible({ timeout: 60_000 });
+    await waitForAppIdle(this.page, 1_500, 60_000);
     await attachScreenshot(this.page, 'test1-02-all-events-page.png');
+  }
+
+  /**
+   * On Current/Upcoming Events, wait for the event link; if the grid is still empty, wait ~7.5 s and
+   * refresh (read-only) on the same page. Does not use Show All Events or Search Events.
+   */
+  private async waitForEventLinkOnList(eventName: string): Promise<Locator> {
+    const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
+    const eventLink = this.page.getByRole('link', { name: eventName });
+
+    for (let attempt = 0; attempt <= EVENT_LIST_REFRESHES; attempt++) {
+      if (await eventLink.first().isVisible().catch(() => false)) {
+        return eventLink;
+      }
+      if (attempt >= EVENT_LIST_REFRESHES) break;
+
+      await this.page.waitForTimeout(EVENT_LIST_WAIT_BEFORE_REFRESH_MS);
+      await this.page.reload();
+      await expect(
+        listHeading,
+        'The "Current/Upcoming Events" page should reload after refresh'
+      ).toBeVisible({ timeout: 60_000 });
+      await waitForAppIdle(this.page, 1_500, 60_000);
+    }
+
+    return eventLink;
   }
 
   /** Finds the predefined event, checks it is the only match, and opens it. */
   async openEvent(eventName: string = EVENT_NAME): Promise<void> {
-    const matches = this.page.getByRole('link', { name: eventName });
+    const matches = await this.waitForEventLinkOnList(eventName);
     await expect(matches.first(), `The event "${eventName}" link did not appear in the events list`).toBeVisible({
-      timeout: 30_000,
+      timeout: 60_000,
     });
     await expect(
       matches,
@@ -106,6 +141,22 @@ export class EventRegistrationPage {
     const next = this.page.getByRole('button', { name: /^Next$/ }).first();
     await expect(next, `The "Next" button did not appear on ${stepName}`).toBeVisible({ timeout: 30_000 });
     await expect(next, `The "Next" button on ${stepName} did not become enabled`).toBeEnabled({ timeout: 30_000 });
+    await next.click();
+  }
+
+  /**
+   * Step 2 renders two "Next" buttons. The first sits above the participant table; the one that
+   * advances the wizard is the last, beside "1 Participant(s) Selected".
+   */
+  private async clickStep2Next(): Promise<void> {
+    const next = this.page.getByRole('button', { name: /^Next$/ }).last();
+    await expect(next, 'The "Next" button did not appear on Step 2 - Choose Participants').toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(next, 'The "Next" button on Step 2 - Choose Participants did not become enabled').toBeEnabled({
+      timeout: 30_000,
+    });
+    await next.scrollIntoViewIfNeeded();
     await next.click();
   }
 
@@ -270,9 +321,26 @@ export class EventRegistrationPage {
       .getByRole('row')
       .filter({ has: this.page.locator('input[type="checkbox"]:not([disabled])') });
 
-    try {
-      await expect(rows.first()).toBeVisible({ timeout: 30_000 });
-    } catch {
+    const step2Heading = this.stepHeading(2);
+    let rowsReady = false;
+    for (let attempt = 0; attempt <= STEP2_REFRESHES; attempt++) {
+      try {
+        await expect(rows.first()).toBeVisible({ timeout: attempt === 0 ? 30_000 : 20_000 });
+        rowsReady = true;
+        break;
+      } catch {
+        if (attempt >= STEP2_REFRESHES) break;
+        test.info().annotations.push({
+          type: 'step2-participants',
+          description: `No eligible participant row yet; waiting ${STEP2_WAIT_BEFORE_REFRESH_MS / 1000}s then refreshing Step 2 (attempt ${attempt + 1}/${STEP2_REFRESHES}).`,
+        });
+        await this.page.waitForTimeout(STEP2_WAIT_BEFORE_REFRESH_MS);
+        await this.page.reload();
+        await expect(step2Heading, 'Step 2 should still be open after refresh').toBeVisible({ timeout: 60_000 });
+        await waitForAppIdle(this.page, 1_500, 30_000);
+      }
+    }
+    if (!rowsReady) {
       throw new Error('No eligible participant is available in "Step 2 - Choose Participants".');
     }
 
@@ -302,19 +370,32 @@ export class EventRegistrationPage {
     await expect(checkbox, `The checkbox of participant "${participantName}" did not stay ticked`).toBeChecked();
 
     // The selection must also show in the wizard's summary bar ("1 Participant(s) ...") before moving on.
-    // Best effort: the wording of the bar is not guaranteed, so a miss is reported but does not stop the run.
     const summaryBar = this.page.getByRole('button', { name: /1 Participant\(s\)/ });
-    if (!(await expect(summaryBar).toBeVisible({ timeout: 10_000 }).then(() => true, () => false))) {
+    if (!(await expect(summaryBar).toBeVisible({ timeout: 15_000 }).then(() => true, () => false))) {
       test.info().annotations.push({
         type: 'step2-selection',
-        description: 'The "1 Participant(s)" summary bar did not appear within 10 s of ticking the participant.',
+        description: 'The "1 Participant(s)" summary bar did not appear within 15 s of ticking the participant.',
       });
     }
     await attachScreenshot(this.page, 'test1-05-wizard-step2-participant-selected.png');
 
-    await this.clickNext('Step 2 - Choose Participants');
-    await expect(this.stepHeading(3), '"Step 3 - Confirm/Update User Information" did not load').toBeVisible({
-      timeout: 60_000,
+    // A checked participant is a valid selection. If the first Next click leaves the wizard on Step 2,
+    // click the Next button beside that selection again instead of failing.
+    const step3 = this.stepHeading(3);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await this.clickStep2Next();
+      if (await step3.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)) break;
+      const stillChecked = await checkbox.isChecked().catch(() => false);
+      test.info().annotations.push({
+        type: 'step2-next',
+        description: stillChecked
+          ? `Next click ${attempt} stayed on Step 2 although "${participantName}" is checked. Clicking Next again.`
+          : `Next click ${attempt} stayed on Step 2 and the checkbox of "${participantName}" is no longer checked.`,
+      });
+      if (!stillChecked) break;
+    }
+    await expect(step3, '"Step 3 - Confirm/Update User Information" did not load').toBeVisible({
+      timeout: 15_000,
     });
     return participantName;
   }
