@@ -49,15 +49,39 @@ async function closeOtherTabs(context: BrowserContext, keep: Page): Promise<numb
   return closed;
 }
 
+/** HTML report titles only. The suite name and the test name are joined by Playwright with " › ". */
+const REPORT_TITLES: Record<string, { suite: string; tests: readonly [string, string, string, string] }> = {
+  acsba: {
+    suite: 'ACSBA - CC Payments Disabled',
+    tests: [
+      'Verify Event Registration and Payment Option Is Unavailable on Registration Details',
+      'Verify Registration Details and Absence of Payment Options',
+      'Verify Invoice and Absence of Record Payment and Pay Invoice Options',
+      'Verify My Transactions and Absence of Pay Invoice Option',
+    ],
+  },
+  aaaa: {
+    suite: 'AAAA - CC Payments Disabled',
+    tests: [
+      'Verify Event Registration and Payment Option Is Unavailable on Registration Details',
+      'Verify Registration Details and Absence of Payment Options',
+      'Verify Invoice and Absence of Record Payment and Pay Invoice Options',
+      'Verify My Transactions and Absence of Pay Invoice Option',
+    ],
+  },
+};
+
 function defineEventTests(event: MolEvent, eventIndex: number): void {
   const store = new RegistrationStore();
   stores.set(event.key, store);
+  const titles = REPORT_TITLES[event.key];
+  if (!titles) throw new Error(`No HTML report titles are defined for event key "${event.key}".`);
 
-  test.describe(`Event Payment Check - ${event.name}`, () => {
+  test.describe(titles.suite, () => {
     test.describe.configure({ mode: 'serial' });
 
     // ---------------------------------------------------------------------------
-    test('MOL Event Registration', async ({
+    test(titles.tests[0], async ({
       sharedContext,
       loginPage,
       eventRegistrationPage,
@@ -307,7 +331,7 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
     });
 
     // ---------------------------------------------------------------------------
-    test('My Registrations - Verify Registration Details and Payment Options', async ({
+    test(titles.tests[1], async ({
       myRegistrationsPage,
       registrationDetailPage,
     }) => {
@@ -383,7 +407,7 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
     });
 
     // ---------------------------------------------------------------------------
-    test('My Registrations - Verify Invoice and Record Payment', async ({ myRegistrationsPage }) => {
+    test(titles.tests[2], async ({ myRegistrationsPage }) => {
       note('event', event.name);
       const { groupId } = store.get();
       const invoiceNumber = store.requireInvoiceNumber();
@@ -436,7 +460,7 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
     });
 
     // ---------------------------------------------------------------------------
-    test('My Transactions - Search Invoice and Verify Record Payment', async ({ myTransactionsPage }) => {
+    test(titles.tests[3], async ({ myTransactionsPage }) => {
       note('event', event.name);
       // A full run already has the invoice in memory. An isolated rerun of this test uses the invoice
       // saved for this event (".auth/last-run-registration-<key>.json") and does not register again.
