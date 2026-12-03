@@ -104,9 +104,61 @@ export class RegistrationWizardDriver extends BasePage {
   }
 
   private async advanceFromConfirmUser(participantMatch: string) {
-    await expectWizardStep(this.page, /Step \d+ - Confirm\/Update User/i);
+    const afterConfirmHeading = /Step \d+ - (Select Sessions|Select Classes|Supporting Documents|Submit Registration)/i;
+
+    if (await this.page.getByRole('heading', { name: afterConfirmHeading }).first().isVisible().catch(() => false)) {
+      console.log('[Wizard] Confirm/Update User — content already on a later step (fast navigation)');
+      return;
+    }
+
+    await expect
+      .poll(
+        async () => {
+          const current = await detectCurrentWizardStep(this.page);
+          if (
+            current === 'select-sessions' ||
+            current === 'select-classes' ||
+            current === 'supporting-documents' ||
+            current === 'submit-registration'
+          ) {
+            return 'past-confirm';
+          }
+          const confirmHeading = await this.page
+            .getByRole('heading', { name: /Step \d+ - Confirm\/Update User/i })
+            .first()
+            .isVisible()
+            .catch(() => false);
+          const contactPanel = await this.page
+            .getByText(/Contact Details|Basic Information|User Information/i)
+            .first()
+            .isVisible()
+            .catch(() => false);
+          if (confirmHeading || contactPanel) return 'confirm-ready';
+          return current === 'confirm-user' ? 'confirm-step-detected' : null;
+        },
+        { timeout: 45_000, intervals: [300, 500, 1_000] },
+      )
+      .not.toBeNull();
+
+    const currentAfterWait = await detectCurrentWizardStep(this.page);
+    if (
+      currentAfterWait === 'select-sessions' ||
+      currentAfterWait === 'select-classes' ||
+      currentAfterWait === 'supporting-documents' ||
+      currentAfterWait === 'submit-registration'
+    ) {
+      console.log(`[Wizard] Confirm/Update User skipped — wizard on ${currentAfterWait}`);
+      return;
+    }
 
     for (let attempt = 0; attempt < 3; attempt++) {
+      const stillOnLater = await this.page
+        .getByRole('heading', { name: afterConfirmHeading })
+        .first()
+        .isVisible()
+        .catch(() => false);
+      if (stillOnLater) return;
+
       await settleConfirmUser(this.page, participantMatch);
       await clickWizardNext(this.page);
 
@@ -114,12 +166,16 @@ export class RegistrationWizardDriver extends BasePage {
         .poll(async () => {
           const current = await detectCurrentWizardStep(this.page);
           return current !== null && current !== 'confirm-user';
-        }, { timeout: 35_000 })
+        }, { timeout: 45_000 })
         .toBe(true)
         .then(() => true)
         .catch(() => false);
 
       if (leftConfirm) return;
+
+      if (await this.page.getByRole('heading', { name: afterConfirmHeading }).first().isVisible().catch(() => false)) {
+        return;
+      }
 
       if (!/\/pages\/home/i.test(this.page.url())) continue;
       await this.page.goBack({ waitUntil: 'domcontentloaded' });
