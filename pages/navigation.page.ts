@@ -1,6 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import { pause } from '../utils/pause';
 
+/** Each All Events attempt polls at least this long before reload / final failure. */
+const ALL_EVENTS_ATTEMPT_WAIT_MS = 60_000;
+
 export class NavigationPage {
   constructor(private readonly page: Page) {}
 
@@ -38,77 +41,105 @@ export class NavigationPage {
     const maxAttempts = 2;
     const addEvent = this.page.getByRole('button', { name: /Add Event/i });
     const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
-    const listReadyMs = 45_000;
-    const addEventWaitMs = 20_000;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const viaMenu = await this.openAllEventsViaSideMenu(listReadyMs);
-      await this.waitForEventsListChrome();
-
-      if (viaMenu && (await addEvent.isVisible({ timeout: addEventWaitMs }).catch(() => false))) {
-        return;
+      if (attempt > 1) {
+        console.log(`[All Events] warming home before retry (attempt ${attempt}/${maxAttempts})`);
+        await this.page.goto('/pages/home', { waitUntil: 'domcontentloaded' });
+        await pause(2_000);
       }
 
-      if (!viaMenu) {
-        console.log(
-          `[All Events] menu navigation incomplete — direct URL fallback (attempt ${attempt}/${maxAttempts})`,
-        );
-        await this.page.goto('/pages/events/list', { waitUntil: 'domcontentloaded' });
-        await this.waitForEventsListChrome();
-      }
+      await this.navigateTowardAllEventsList(attempt, maxAttempts);
 
-      if (
-        (await listHeading.isVisible({ timeout: 15_000 }).catch(() => false)) &&
-        (await addEvent.isVisible({ timeout: addEventWaitMs }).catch(() => false))
-      ) {
+      const ready = await this.waitForAllEventsListReady(ALL_EVENTS_ATTEMPT_WAIT_MS);
+      if (ready && (await addEvent.isVisible().catch(() => false))) {
         return;
       }
 
       await this.logAllEventsDiagnostics(attempt, maxAttempts);
-      if (attempt < maxAttempts) {
-        await pause(2_000);
-        await this.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => undefined);
-      }
     }
 
     await expect(listHeading).toBeVisible({ timeout: 30_000 });
     await expect(addEvent).toBeVisible({ timeout: 30_000 });
   }
 
-  private async openAllEventsViaSideMenu(listReadyMs: number): Promise<boolean> {
+  private async navigateTowardAllEventsList(attempt: number, maxAttempts: number) {
+    const menuOk = await this.openAllEventsViaSideMenu();
+    await this.waitForEventsListChrome();
+
+    if (menuOk) {
+      return;
+    }
+
+    console.log(
+      `[All Events] menu navigation incomplete — direct URL fallback (attempt ${attempt}/${maxAttempts})`,
+    );
+    await this.page.goto('/pages/events/list', { waitUntil: 'domcontentloaded' });
+    await this.waitForEventsListChrome();
+  }
+
+  /** Poll up to `timeoutMs` (min 1 min per attempt) for list chrome + Add Event. */
+  private async waitForAllEventsListReady(timeoutMs: number): Promise<boolean> {
+    const addEvent = this.page.getByRole('button', { name: /Add Event/i });
+    const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
+    const searchEvents = this.page.getByRole('textbox', { name: 'Search Events' });
+
+    try {
+      await expect
+        .poll(
+          async () => {
+            await this.waitForEventsListChrome();
+            if (await addEvent.isVisible().catch(() => false)) {
+              return true;
+            }
+            const heading = await listHeading.isVisible().catch(() => false);
+            const search = await searchEvents.isVisible().catch(() => false);
+            return heading && search;
+          },
+          {
+            timeout: timeoutMs,
+            intervals: [1_000, 2_000, 3_000],
+            message: `Waiting up to ${timeoutMs / 1000}s for All Events list (Add Event or heading + search)`,
+          },
+        )
+        .toBe(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async openAllEventsViaSideMenu(): Promise<boolean> {
     const sideNav = this.page.locator('#sideNav');
-    if (!(await sideNav.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false))) {
-      console.log('[All Events] #sideNav not visible — ensure admin login completed (Engagifii Admin, not MOL-only home)');
+    if (!(await sideNav.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false))) {
+      console.log(
+        '[All Events] #sideNav not visible yet — will use URL fallback / retry (Engagifii Admin login required)',
+      );
       return false;
     }
 
     const allEvents = this.page.getByRole('link', { name: 'All Events' });
     if (!(await allEvents.isVisible().catch(() => false))) {
       const eventsMenu = this.page.locator('a').filter({ hasText: 'Events' }).first();
-      if (!(await eventsMenu.isVisible({ timeout: 15_000 }).catch(() => false))) {
+      if (!(await eventsMenu.isVisible({ timeout: 10_000 }).catch(() => false))) {
         return false;
       }
       await eventsMenu.click();
     }
 
-    if (!(await allEvents.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false))) {
+    if (!(await allEvents.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false))) {
       return false;
     }
     await allEvents.click();
-
-    return await this.page
-      .getByRole('heading', { name: 'Current/Upcoming Events' })
-      .waitFor({ state: 'visible', timeout: listReadyMs })
-      .then(() => true)
-      .catch(() => false);
+    return true;
   }
 
   private async waitForEventsListChrome() {
     await this.page
       .getByText('Loading...', { exact: true })
-      .waitFor({ state: 'hidden', timeout: 20_000 })
+      .waitFor({ state: 'hidden', timeout: 10_000 })
       .catch(() => undefined);
-    await this.page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => undefined);
+    await this.page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 8_000 }).catch(() => undefined);
   }
 
   private async logAllEventsDiagnostics(attempt: number, maxAttempts: number) {
