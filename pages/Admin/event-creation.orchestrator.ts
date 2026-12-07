@@ -52,6 +52,7 @@ export class EventCreationOrchestrator {
     await this.loginPage.login(email, password);
     await this.homePage.open();
     await this.homePage.expectWelcome();
+    console.log(`[Admin login] complete, current url=${this.page.url()}`);
     await this.page
       .addStyleTag({
         content: '#hubspot-messages-iframe-container{display:none!important;pointer-events:none!important}',
@@ -62,6 +63,7 @@ export class EventCreationOrchestrator {
   async createEventReadyForRegistration(setup?: EventSetupData): Promise<CreatedEventHandoff> {
     const data = setup ?? buildEventSetupData();
 
+    console.log(`[Event navigation] opening All Events list from url=${this.page.url()}`);
     await this.navigation.goToAllEvents();
     const savedEvent = await this.eventsPage.createEvent({
       name: data.eventName,

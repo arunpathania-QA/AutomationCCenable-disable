@@ -7,6 +7,12 @@ const ALL_EVENTS_ATTEMPT_WAIT_MS = 60_000;
 export class NavigationPage {
   constructor(private readonly page: Page) {}
 
+  private showAllEventsButton() {
+    return this.page
+      .getByRole('button', { name: 'Show All Events', exact: true })
+      .or(this.page.locator('xpath=//button[normalize-space()="Show All Events"]'));
+  }
+
   async openHome() {
     await this.page.goto('/pages/home');
   }
@@ -42,10 +48,13 @@ export class NavigationPage {
     const addEvent = this.page.getByRole('button', { name: /Add Event/i });
     const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
 
+    console.log(`[Event navigation] start All Events from url=${this.page.url()}`);
+
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (attempt > 1) {
         console.log(`[All Events] warming home before retry (attempt ${attempt}/${maxAttempts})`);
         await this.page.goto('/pages/home', { waitUntil: 'domcontentloaded' });
+        console.log(`[Event navigation] home warm-up url=${this.page.url()}`);
         await pause(2_000);
       }
 
@@ -53,6 +62,7 @@ export class NavigationPage {
 
       const ready = await this.waitForAllEventsListReady(ALL_EVENTS_ATTEMPT_WAIT_MS);
       if (ready && (await addEvent.isVisible().catch(() => false))) {
+        await this.logEventsListPageReady('All Events list ready');
         return;
       }
 
@@ -64,8 +74,10 @@ export class NavigationPage {
   }
 
   private async navigateTowardAllEventsList(attempt: number, maxAttempts: number) {
+    console.log(`[Event navigation] attempt ${attempt}/${maxAttempts} url=${this.page.url()}`);
     const menuOk = await this.openAllEventsViaSideMenu();
     await this.waitForEventsListChrome();
+    console.log(`[Event navigation] after menu step url=${this.page.url()}`);
 
     if (menuOk) {
       return;
@@ -75,6 +87,7 @@ export class NavigationPage {
       `[All Events] menu navigation incomplete — direct URL fallback (attempt ${attempt}/${maxAttempts})`,
     );
     await this.page.goto('/pages/events/list', { waitUntil: 'domcontentloaded' });
+    console.log(`[Event navigation] after direct /pages/events/list url=${this.page.url()}`);
     await this.waitForEventsListChrome();
   }
 
@@ -94,6 +107,10 @@ export class NavigationPage {
             }
             const heading = await listHeading.isVisible().catch(() => false);
             const search = await searchEvents.isVisible().catch(() => false);
+            const showAllEvents = await this.showAllEventsButton().isVisible().catch(() => false);
+            if (showAllEvents) {
+              console.log('[Event page] "Show All Events" button is visible');
+            }
             return heading && search;
           },
           {
@@ -157,8 +174,28 @@ export class NavigationPage {
       .getByRole('textbox', { name: 'Search Events' })
       .isVisible()
       .catch(() => false);
+    const hasShowAllEvents = await this.showAllEventsButton().isVisible().catch(() => false);
     console.log(
-      `[All Events] not ready (attempt ${attempt}/${maxAttempts}) url=${url} sideNav=${hasSideNav} heading=${hasHeading} addEvent=${hasAddEvent} search=${hasSearch}`,
+      `[All Events] not ready (attempt ${attempt}/${maxAttempts}) url=${url} sideNav=${hasSideNav} heading=${hasHeading} addEvent=${hasAddEvent} search=${hasSearch} showAllEvents=${hasShowAllEvents}`,
     );
+  }
+
+  private async logEventsListPageReady(context: string) {
+    const url = this.page.url();
+    const heading = await this.page
+      .getByRole('heading', { name: 'Current/Upcoming Events' })
+      .isVisible()
+      .catch(() => false);
+    const addEvent = await this.page
+      .getByRole('button', { name: /Add Event/i })
+      .isVisible()
+      .catch(() => false);
+    const showAllEvents = await this.showAllEventsButton().isVisible().catch(() => false);
+    console.log(
+      `[Event page] ${context} url=${url} heading=${heading} addEvent=${addEvent} showAllEvents=${showAllEvents}`,
+    );
+    if (showAllEvents) {
+      console.log('[Event page] "Show All Events" button is visible');
+    }
   }
 }
