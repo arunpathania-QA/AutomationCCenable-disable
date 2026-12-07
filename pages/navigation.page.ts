@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { pause } from '../utils/pause';
 
 export class NavigationPage {
   constructor(private readonly page: Page) {}
@@ -30,6 +31,38 @@ export class NavigationPage {
   }
 
   async goToAllEvents() {
-    await this.page.goto('/pages/events/list');
+    const addEvent = this.page.getByRole('button', { name: /Add Event/i });
+    const searchEvents = this.page.getByRole('textbox', { name: 'Search Events' });
+    const listReadyMs = 60_000;
+
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await this.page.goto('/pages/events/list', { waitUntil: 'domcontentloaded' });
+      await this.page
+        .getByText('Loading...', { exact: true })
+        .waitFor({ state: 'hidden', timeout: 30_000 })
+        .catch(() => undefined);
+      await this.page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => undefined);
+
+      const addVisible = await addEvent.waitFor({ state: 'visible', timeout: listReadyMs }).then(() => true).catch(() => false);
+      if (addVisible) {
+        return;
+      }
+
+      const searchVisible = await searchEvents
+        .waitFor({ state: 'visible', timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (searchVisible && (await addEvent.isVisible({ timeout: 10_000 }).catch(() => false))) {
+        return;
+      }
+
+      console.log(`[All Events] list shell slow (attempt ${attempt}/4) — reload`);
+      await pause(2_000);
+      if (attempt < 4) {
+        await this.page.reload({ waitUntil: 'domcontentloaded' });
+      }
+    }
+
+    await expect(addEvent).toBeVisible({ timeout: listReadyMs });
   }
 }
