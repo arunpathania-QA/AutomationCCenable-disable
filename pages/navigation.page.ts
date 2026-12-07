@@ -95,26 +95,18 @@ export class NavigationPage {
     await this.waitForEventsListChrome();
   }
 
-  /** Poll up to `timeoutMs` (min 1 min per attempt) for list chrome + Add Event. */
+  /** Poll up to `timeoutMs` for a visible Add Event control. Show All Events is logged only. */
   private async waitForAllEventsListReady(timeoutMs: number): Promise<boolean> {
-    const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
-    const searchEvents = this.page.getByRole('textbox', { name: 'Search Events' });
-
+    let loggedLoadSignal = false;
     try {
       await expect
         .poll(
           async () => {
             await this.waitForEventsListChrome();
-            if (await isAddEventVisible(this.page)) {
-              return true;
+            if (!loggedLoadSignal) {
+              loggedLoadSignal = await logEventsListLoadSignal(this.page);
             }
-            const heading = await listHeading.isVisible().catch(() => false);
-            const search = await searchEvents.isVisible().catch(() => false);
-            const loadSignal = await logEventsListLoadSignal(this.page);
-            if (loadSignal) {
-              return true;
-            }
-            return heading && search;
+            return isAddEventVisible(this.page);
           },
           {
             timeout: timeoutMs,

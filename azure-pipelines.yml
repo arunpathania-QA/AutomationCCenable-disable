@@ -136,7 +136,9 @@ jobs:
           LOGIN_USERNAME: $(LOGIN_USERNAME)
           LOGIN_PASSWORD: $(LOGIN_PASSWORD)
 
-      - script: npx playwright test -c playwright.payment-ui.config.ts --workers=1
+      - script: |
+          echo "Payment UI create mode=${PAYMENT_UI_CREATE_EVENT:-unset}. The pipeline admin (LOGIN_USERNAME, or PAYMENT_UI_ADMIN_EMAIL when set) creates the event before registration."
+          npx playwright test -c playwright.payment-ui.config.ts --workers=1
         displayName: Run Payment UI tests (${{ parameters.ENV }})
         condition: or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both'))
         workingDirectory: $(projectDir)
@@ -146,6 +148,8 @@ jobs:
           BASE_URL: $(BASE_URL)
           LOGIN_USERNAME: $(LOGIN_USERNAME)
           LOGIN_PASSWORD: $(LOGIN_PASSWORD)
+          PAYMENT_UI_ADMIN_EMAIL: $(LOGIN_USERNAME)
+          PAYMENT_UI_ADMIN_PASSWORD: $(LOGIN_PASSWORD)
           PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
           PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
           PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)

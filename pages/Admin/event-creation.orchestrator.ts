@@ -52,7 +52,10 @@ export class EventCreationOrchestrator {
     await this.loginPage.login(email, password);
     await this.homePage.open();
     await this.homePage.expectWelcome();
-    console.log(`[Admin login] complete, current url=${this.page.url()}`);
+    const signedIn = await this.homePage.welcomeHeading.innerText().catch(() => '');
+    console.log(
+      `[Admin login] complete — this signed-in admin will create the event. welcome="${signedIn.replace(/\s+/g, ' ').trim()}" url=${this.page.url()}`,
+    );
     await this.page
       .addStyleTag({
         content: '#hubspot-messages-iframe-container{display:none!important;pointer-events:none!important}',

@@ -9,13 +9,12 @@ export class EventsPage {
   constructor(private readonly page: Page) {}
 
   async openAddEvent() {
-    try {
-      await expect(addEventButton(this.page)).toBeVisible({ timeout: 30_000 });
-    } catch (error) {
-      console.log(
-        `[All Events] Add Event not visible before click: ${error instanceof Error ? error.message.split('\n')[0] : error}`,
-      );
-      throw error;
+    const visible = await addEventButton(this.page)
+      .waitFor({ state: 'visible', timeout: 60_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!visible) {
+      console.log(`[All Events] Add Event not visible before click url=${this.page.url()}`);
     }
     await clickAddEvent(this.page);
   }

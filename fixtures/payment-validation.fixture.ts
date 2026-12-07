@@ -125,7 +125,8 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         if (saveBootstrapTrace) {
           await saveContextTrace(context, ADMIN_BOOTSTRAP_TRACE_PATH);
         }
-        await context.close();
+        // close() also stops tracing; ignore if the trace was already saved above.
+        await context.close().catch(() => undefined);
       }
       await pause(1_000);
       await use();

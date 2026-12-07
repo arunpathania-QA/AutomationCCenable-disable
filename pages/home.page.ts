@@ -29,10 +29,13 @@ export class HomePage {
   async logHomePageLoaded(context: string) {
     const url = this.page.url();
     const welcome = await this.welcomeHeading.isVisible().catch(() => false);
+    const welcomeText = welcome
+      ? (await this.welcomeHeading.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+      : '';
     const adminLabel = await this.page.getByText(/Crescerance Admin/i).first().isVisible().catch(() => false);
     const sideNav = await this.page.locator('#sideNav').isVisible().catch(() => false);
     console.log(
-      `[Home page] loaded (${context}) url=${url} welcomeHeading=${welcome} adminLabel=${adminLabel} sideNav=${sideNav}`,
+      `[Home page] loaded (${context}) url=${url} welcome="${welcomeText}" welcomeHeading=${welcome} adminLabel=${adminLabel} sideNav=${sideNav}`,
     );
   }
 }
