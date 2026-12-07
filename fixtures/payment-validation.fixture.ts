@@ -14,6 +14,7 @@ import { MyRegistrationsGridPage } from '../pages/MyRegstrationtPages/my-registr
 import { MyRegistrationsNavigationPage } from '../pages/MyRegstrationtPages/my-registrations.navigation.page';
 import { RegistrationDetailPaymentPage } from '../pages/MyRegstrationtPages/registration-detail-payment.page';
 import { isPaymentUiAdminPrepEnabled, paymentUiAdminPrepOptionsFromEnv } from '../data/payment-ui-admin-prep.config';
+import { formatLoginIdForPipelineLog } from '../data/payment-ui-admin-user';
 import { EventCreationOrchestrator } from '../pages/Admin/event-creation.orchestrator';
 import { PaymentUiAdminPrepPage } from '../pages/Admin/payment-ui-admin-prep.page';
 import { isPaymentUiCreateEventMode } from '../utils/payment-ui-create-event-mode';
@@ -94,7 +95,7 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
           const adminEmail =
             process.env.PAYMENT_UI_ADMIN_EMAIL?.trim() || process.env.LOGIN_USERNAME?.trim() || '(unset)';
           console.log(
-            `[Payment UI] creating new event before registration (PAYMENT_UI_CREATE_EVENT=1, admin=${adminEmail}, headless=${process.env.CI ? 'CI' : process.env.HEADLESS ?? 'local'})`,
+            `[Payment UI] creating new event before registration (PAYMENT_UI_CREATE_EVENT=1, admin login id=${formatLoginIdForPipelineLog(adminEmail)}, headless=${process.env.CI ? 'CI' : process.env.HEADLESS ?? 'local'})`,
           );
           const orchestrator = new EventCreationOrchestrator(page);
           await orchestrator.loginAsAdmin();

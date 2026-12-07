@@ -52,6 +52,7 @@ export class EventCreationOrchestrator {
     await this.loginPage.login(email, password);
     await this.homePage.open();
     await this.homePage.expectWelcome();
+    await this.homePage.expectAdminSettingsMenu();
     const signedIn = await this.homePage.welcomeHeading.innerText().catch(() => '');
     console.log(
       `[Admin login] complete — this signed-in admin will create the event. welcome="${signedIn.replace(/\s+/g, ' ').trim()}" url=${this.page.url()}`,
