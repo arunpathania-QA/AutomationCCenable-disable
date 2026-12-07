@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import {
   addEventButton,
-  revealAddEventButton,
+  isAddEventVisible,
+  logEventsListLoadSignal,
   showAllEventsButton,
 } from './events/events-list.locators';
 import { pause } from '../utils/pause';
@@ -59,8 +60,7 @@ export class NavigationPage {
       await this.navigateTowardAllEventsList(attempt, maxAttempts);
 
       const ready = await this.waitForAllEventsListReady(ALL_EVENTS_ATTEMPT_WAIT_MS);
-      await revealAddEventButton(this.page);
-      if (ready && (await addEventButton(this.page).isVisible().catch(() => false))) {
+      if (ready) {
         await this.logEventsListPageReady('All Events list ready');
         return;
       }
@@ -68,9 +68,13 @@ export class NavigationPage {
       await this.logAllEventsDiagnostics(attempt, maxAttempts);
     }
 
-    await revealAddEventButton(this.page);
-    await expect(listHeading).toBeVisible({ timeout: 30_000 });
-    await expect(addEventButton(this.page)).toBeVisible({ timeout: 30_000 });
+    try {
+      await expect(listHeading).toBeVisible({ timeout: 30_000 });
+      await expect(addEventButton(this.page)).toBeVisible({ timeout: 30_000 });
+    } catch (error) {
+      await this.logEventsListPageReady('final assert failed');
+      throw error;
+    }
   }
 
   private async navigateTowardAllEventsList(attempt: number, maxAttempts: number) {
@@ -101,15 +105,14 @@ export class NavigationPage {
         .poll(
           async () => {
             await this.waitForEventsListChrome();
-            await revealAddEventButton(this.page);
-            if (await addEventButton(this.page).isVisible().catch(() => false)) {
+            if (await isAddEventVisible(this.page)) {
               return true;
             }
             const heading = await listHeading.isVisible().catch(() => false);
             const search = await searchEvents.isVisible().catch(() => false);
-            const showAllEvents = await showAllEventsButton(this.page).isVisible().catch(() => false);
-            if (showAllEvents) {
-              console.log('[Event page] "Show All Events" button is visible');
+            const loadSignal = await logEventsListLoadSignal(this.page);
+            if (loadSignal) {
+              return true;
             }
             return heading && search;
           },

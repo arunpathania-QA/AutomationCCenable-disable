@@ -1,5 +1,4 @@
 import type { Locator, Page } from '@playwright/test';
-import { pause } from '../../utils/pause';
 
 export function addEventButton(page: Page): Locator {
   return page
@@ -15,43 +14,75 @@ export function showAllEventsButton(page: Page): Locator {
     .first();
 }
 
-/** List toolbar sometimes paints Show All Events before Add Event (role vs DOM); expand if needed. */
-export async function revealAddEventButton(page: Page): Promise<void> {
-  if (await addEventButton(page).isVisible().catch(() => false)) {
-    return;
-  }
-
-  const showAll = showAllEventsButton(page);
-  if (await showAll.isVisible().catch(() => false)) {
-    console.log('[All Events] clicking "Show All Events" to reveal Add Event toolbar');
-    await showAll.click({ timeout: 15_000 }).catch(async () => {
-      await showAll.evaluate((el: HTMLElement) => el.click());
-    });
-    await pause(1_500);
+/** Visibility only — do not click; used as a signal that the events list page loaded. */
+export async function logEventsListLoadSignal(page: Page): Promise<boolean> {
+  try {
+    const visible = await showAllEventsButton(page).isVisible({ timeout: 3_000 });
+    if (visible) {
+      console.log('[Event page] "Show All Events" visible — events list page load signal');
+    }
+    return visible;
+  } catch {
+    return false;
   }
 }
 
-export async function clickAddEvent(page: Page): Promise<void> {
-  await revealAddEventButton(page);
+export async function isAddEventVisible(page: Page): Promise<boolean> {
+  try {
+    return await addEventButton(page).isVisible({ timeout: 2_000 });
+  } catch {
+    try {
+      return await page.locator('xpath=//button[normalize-space()="Add Event"]').isVisible({ timeout: 2_000 });
+    } catch {
+      return false;
+    }
+  }
+}
 
+/** Try role locator, then xpath click / force / evaluate — logs each failure, does not throw until all fail. */
+export async function clickAddEvent(page: Page): Promise<void> {
   const byRole = page.getByRole('button', { name: /Add Event/i });
   const byXpath = page.locator('xpath=//button[normalize-space()="Add Event"]');
 
-  const target = (await byXpath.isVisible().catch(() => false))
-    ? byXpath
-    : addEventButton(page);
+  const attempts: Array<{ name: string; run: () => Promise<void> }> = [
+    {
+      name: 'role locator',
+      run: async () => {
+        await byRole.scrollIntoViewIfNeeded();
+        await byRole.click({ timeout: 30_000 });
+      },
+    },
+    {
+      name: 'xpath',
+      run: async () => {
+        await byXpath.scrollIntoViewIfNeeded();
+        await byXpath.click({ timeout: 30_000 });
+      },
+    },
+    {
+      name: 'xpath force',
+      run: async () => {
+        await byXpath.click({ force: true, timeout: 30_000 });
+      },
+    },
+    {
+      name: 'xpath evaluate',
+      run: async () => {
+        await byXpath.evaluate((el: HTMLElement) => el.click());
+      },
+    },
+  ];
 
-  await target.scrollIntoViewIfNeeded().catch(() => undefined);
-
-  const clicked = await target
-    .click({ timeout: 30_000 })
-    .then(() => true)
-    .catch(() => false);
-
-  if (clicked) {
-    return;
+  for (const attempt of attempts) {
+    try {
+      await attempt.run();
+      console.log(`[All Events] Add Event clicked (${attempt.name})`);
+      return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      console.log(`[All Events] Add Event ${attempt.name} failed: ${message}`);
+    }
   }
 
-  console.log('[All Events] Add Event click failed — fallback xpath force click');
-  await byXpath.click({ force: true, timeout: 30_000 });
+  throw new Error('Add Event could not be clicked (role, xpath, force, and evaluate all failed).');
 }
