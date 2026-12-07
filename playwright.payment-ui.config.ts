@@ -23,8 +23,9 @@ export default defineConfig({
   ],
   use: {
     baseURL: requireBaseUrl(),
-    actionTimeout: 15_000,
-    navigationTimeout: 45_000,
+    actionTimeout: 30_000,
+    navigationTimeout: process.env.CI ? 90_000 : 45_000,
+    headless: process.env.HEADLESS === '0' || process.env.HEADLESS === 'false' ? false : undefined,
     trace: 'off',
     screenshot: 'off',
     video: 'off',

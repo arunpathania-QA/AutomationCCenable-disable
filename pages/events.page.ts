@@ -1,5 +1,4 @@
 import { expect, type Page } from '@playwright/test';
-import { waitForAppIdle } from '../utils/app-activity';
 import { pause } from '../utils/pause';
 import { pickDate } from '../utils/datepicker';
 
@@ -10,31 +9,10 @@ export class EventsPage {
 
   async openAddEvent() {
     const addEvent = this.page.getByRole('button', { name: /Add Event/i });
-    const readyMs = 60_000;
-    const clickMs = 30_000;
-
-    for (let attempt = 1; attempt <= 4; attempt++) {
-      await this.page
-        .getByText('Loading...', { exact: true })
-        .waitFor({ state: 'hidden', timeout: 30_000 })
-        .catch(() => undefined);
-      await waitForAppIdle(this.page, 1_500, 45_000);
-
-      if (await addEvent.isVisible({ timeout: readyMs }).catch(() => false)) {
-        await addEvent.scrollIntoViewIfNeeded();
-        await expect(addEvent).toBeEnabled({ timeout: 20_000 });
-        await addEvent.click({ timeout: clickMs });
-        return;
-      }
-
-      console.log(`[All Events] Add Event not visible (attempt ${attempt}/4) — reload`);
-      await this.page.reload({ waitUntil: 'domcontentloaded' });
-      await pause(2_000);
-    }
-
-    await expect(addEvent).toBeVisible({ timeout: readyMs });
+    await expect(addEvent).toBeVisible({ timeout: 30_000 });
     await addEvent.scrollIntoViewIfNeeded();
-    await addEvent.click({ timeout: clickMs });
+    await expect(addEvent).toBeEnabled({ timeout: 20_000 });
+    await addEvent.click({ timeout: 30_000 });
   }
 
   async createEvent(options: {

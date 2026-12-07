@@ -72,7 +72,11 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         const prep = new PaymentUiAdminPrepPage(page);
 
         if (isPaymentUiCreateEventMode()) {
-          console.log('[Payment UI] creating new event before registration (PAYMENT_UI_CREATE_EVENT=1)');
+          const adminEmail =
+            process.env.PAYMENT_UI_ADMIN_EMAIL?.trim() || process.env.LOGIN_USERNAME?.trim() || '(unset)';
+          console.log(
+            `[Payment UI] creating new event before registration (PAYMENT_UI_CREATE_EVENT=1, admin=${adminEmail}, headless=${process.env.CI ? 'CI' : process.env.HEADLESS ?? 'local'})`,
+          );
           const orchestrator = new EventCreationOrchestrator(page);
           await orchestrator.loginAsAdmin();
           const handoff = await orchestrator.createEventReadyForRegistration();

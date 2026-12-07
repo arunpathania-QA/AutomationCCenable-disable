@@ -146,7 +146,7 @@ export class FirstAvailableParticipantSelector extends BasePage implements IPart
         )
         .toBe(true);
     } catch {
-      return outcome === 'rows' || outcome === 'empty' ? outcome : 'timeout';
+      // Timed out — return last poll outcome (`rows`, `empty`, or `timeout`).
     }
     return outcome;
   }
