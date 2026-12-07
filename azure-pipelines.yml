@@ -220,10 +220,10 @@ jobs:
           publishLocation: pipeline
 
       - task: PublishPipelineArtifact@1
-        displayName: Publish Payment UI failure output (lightweight, no CI traces)
-        condition: and(failed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
+        displayName: Publish Payment UI traces and failure output (test-results/payment-ui)
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
         continueOnError: true
         inputs:
           targetPath: $(projectDir)/test-results/payment-ui
-          artifact: payment-ui-failures-${{ parameters.ENV }}-$(Build.BuildId)
+          artifact: payment-ui-traces-${{ parameters.ENV }}-$(Build.BuildId)
           publishLocation: pipeline

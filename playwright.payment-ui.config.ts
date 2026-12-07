@@ -26,8 +26,8 @@ export default defineConfig({
     actionTimeout: 30_000,
     navigationTimeout: process.env.CI ? 90_000 : 45_000,
     headless: process.env.HEADLESS === '0' || process.env.HEADLESS === 'false' ? false : undefined,
-    trace: 'off',
-    screenshot: 'off',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
     video: 'off',
   },
   projects: [

@@ -51,7 +51,16 @@ npm run test:report:payment-ui
 # Or: npx playwright show-report reports/payment-ui/preview8/html
 ```
 
-On **failure**, each test attaches **`console-error.txt`** (browser `console.error` + uncaught page exceptions via `page.on`) alongside screenshots/trace (local).
+On **failure**, each test attaches **`console-error.txt`**, **screenshots**, and **`trace.zip`** (local and CI). Config uses `trace: retain-on-failure`.
+
+**Pipeline:** download artifact **`payment-ui-traces-<env>-<buildId>`**, then:
+
+```powershell
+npx playwright show-trace test-results/payment-ui/admin-bootstrap-trace.zip
+# or a per-test trace under test-results/payment-ui/<test-folder>/trace.zip
+```
+
+Admin **event create** failures (before test 1) save **`test-results/payment-ui/admin-bootstrap-trace.zip`**.
 
 ## CI
 

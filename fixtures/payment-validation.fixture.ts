@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { test as precreatedBase } from './precreated-event.fixture';
 import { HomePage } from '../pages/home.page';
@@ -23,6 +25,12 @@ import { saveCreatedEventHandoff } from '../utils/event-creation-handoff';
 import { resolvePrecreatedEvent } from '../utils/precreated-event-resolver';
 import { pause } from '../utils/pause';
 import { ConsoleErrorCollector } from '../utils/console-error-collector';
+
+const PAYMENT_UI_TRACE_OPTIONS = { screenshots: true, snapshots: true, sources: true } as const;
+const ADMIN_BOOTSTRAP_TRACE_PATH = path.resolve(
+  process.cwd(),
+  'test-results/payment-ui/admin-bootstrap-trace.zip',
+);
 
 type PaymentValidationFixtures = {
   myRegistrationsNav: MyRegistrationsNavigationPage;
@@ -68,6 +76,8 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         baseURL: requireBaseUrl(),
       });
       const page = await context.newPage();
+      await context.tracing.start(PAYMENT_UI_TRACE_OPTIONS);
+      let saveBootstrapTrace = false;
       try {
         const prep = new PaymentUiAdminPrepPage(page);
 
@@ -99,7 +109,18 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
           const prepPage = new PaymentUiAdminPrepPage(page);
           await prepPage.run(paymentUiAdminPrepOptionsFromEnv(target.eventId));
         }
+      } catch (error) {
+        saveBootstrapTrace = true;
+        throw error;
       } finally {
+        if (saveBootstrapTrace) {
+          fs.mkdirSync(path.dirname(ADMIN_BOOTSTRAP_TRACE_PATH), { recursive: true });
+          await context.tracing.stop({ path: ADMIN_BOOTSTRAP_TRACE_PATH }).catch(() => undefined);
+          console.log(`[Payment UI] admin bootstrap trace: ${ADMIN_BOOTSTRAP_TRACE_PATH}`);
+          console.log('Open with: npx playwright show-trace test-results/payment-ui/admin-bootstrap-trace.zip');
+        } else {
+          await context.tracing.stop().catch(() => undefined);
+        }
         await context.close();
       }
       await pause(1_000);
@@ -145,10 +166,7 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
       const consoleErrors = new ConsoleErrorCollector();
       consoleErrors.wireContext(paymentUiContext);
 
-      const inCi = !!(process.env.CI?.trim() || process.env.TF_BUILD?.trim());
-      if (!inCi) {
-        await paymentUiContext.tracing.start({ screenshots: true, snapshots: true });
-      }
+      await paymentUiContext.tracing.start(PAYMENT_UI_TRACE_OPTIONS);
       try {
         await use();
       } finally {
@@ -156,9 +174,7 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
       }
       const failed = testInfo.status !== testInfo.expectedStatus;
       if (!failed) {
-        if (!inCi) {
-          await paymentUiContext.tracing.stop().catch(() => undefined);
-        }
+        await paymentUiContext.tracing.stop().catch(() => undefined);
         return;
       }
 
@@ -180,13 +196,12 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
           // Evidence is best-effort.
         }
       }
-      if (inCi) {
-        return;
-      }
       const tracePath = testInfo.outputPath('trace.zip');
       try {
         await paymentUiContext.tracing.stop({ path: tracePath });
         await testInfo.attach('trace', { path: tracePath, contentType: 'application/zip' });
+        console.log(`[Payment UI] test trace: ${tracePath}`);
+        console.log(`Open with: npx playwright show-trace "${tracePath}"`);
       } catch {
         // Evidence is best-effort.
       }
