@@ -11,6 +11,18 @@ import { MyTransactionsNavigationPage } from '../pages/MyTransactionPaget/my-tra
 import { MyRegistrationsGridPage } from '../pages/MyRegstrationtPages/my-registrations-grid.page';
 import { MyRegistrationsNavigationPage } from '../pages/MyRegstrationtPages/my-registrations.navigation.page';
 import { RegistrationDetailPaymentPage } from '../pages/MyRegstrationtPages/registration-detail-payment.page';
+import { isPaymentUiAdminPrepEnabled, paymentUiAdminPrepOptionsFromEnv } from '../data/payment-ui-admin-prep.config';
+import { EventCreationOrchestrator } from '../pages/Admin/event-creation.orchestrator';
+import { PaymentUiAdminPrepPage } from '../pages/Admin/payment-ui-admin-prep.page';
+import { isPaymentUiCreateEventMode } from '../utils/payment-ui-create-event-mode';
+import {
+  clearPaymentUiWorkerEventTarget,
+  setPaymentUiWorkerEventTarget,
+} from '../utils/payment-ui-event-target';
+import { saveCreatedEventHandoff } from '../utils/event-creation-handoff';
+import { resolvePrecreatedEvent } from '../utils/precreated-event-resolver';
+import { pause } from '../utils/pause';
+import { ConsoleErrorCollector } from '../utils/console-error-collector';
 
 type PaymentValidationFixtures = {
   myRegistrationsNav: MyRegistrationsNavigationPage;
@@ -23,6 +35,8 @@ type PaymentValidationFixtures = {
 };
 
 type PaymentUiSharedFixtures = {
+  /** Admin: create event (optional) + Pay my Invoices (+ visibility for catalog events). */
+  paymentUiWorkerBootstrap: void;
   /** One browser context for the full serial Payment UI run (same pattern as MOL event-payment-check). */
   paymentUiContext: BrowserContext;
   /** One page; registrant signs in once before the first test. */
@@ -30,6 +44,66 @@ type PaymentUiSharedFixtures = {
 };
 
 export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSharedFixtures>({
+  paymentUiWorkerBootstrap: [
+    async ({ browser }, use) => {
+      clearPaymentUiWorkerEventTarget();
+
+      if (!isPaymentUiAdminPrepEnabled()) {
+        console.log('[Payment UI Admin] skipped (PAYMENT_UI_ADMIN_PREP=0)');
+        await use();
+        return;
+      }
+
+      const hasAdminLogin =
+        !!(process.env.PAYMENT_UI_ADMIN_EMAIL?.trim() || process.env.LOGIN_USERNAME?.trim()) &&
+        !!(process.env.PAYMENT_UI_ADMIN_PASSWORD?.trim() || process.env.LOGIN_PASSWORD?.trim());
+      if (!hasAdminLogin) {
+        console.log('[Payment UI Admin] skipped — set LOGIN_USERNAME/LOGIN_PASSWORD or PAYMENT_UI_ADMIN_*');
+        await use();
+        return;
+      }
+
+      const context = await browser.newContext({
+        ...DESKTOP_CHROME,
+        baseURL: requireBaseUrl(),
+      });
+      const page = await context.newPage();
+      try {
+        const prep = new PaymentUiAdminPrepPage(page);
+
+        if (isPaymentUiCreateEventMode()) {
+          console.log('[Payment UI] creating new event before registration (PAYMENT_UI_CREATE_EVENT=1)');
+          const orchestrator = new EventCreationOrchestrator(page);
+          await orchestrator.loginAsAdmin();
+          const handoff = await orchestrator.createEventReadyForRegistration();
+          saveCreatedEventHandoff(handoff);
+          setPaymentUiWorkerEventTarget({
+            eventId: handoff.eventId,
+            eventName: handoff.eventName,
+            catalogKey: 'created-worker',
+          });
+          console.log(`[Payment UI] created event ${handoff.eventName} (${handoff.eventId})`);
+
+          const prepOptions = {
+            ...paymentUiAdminPrepOptionsFromEnv(handoff.eventId),
+            skipEventVisibility: handoff.visibilityEveryone === true,
+          };
+          await prep.prepareBeforeRegistration(prepOptions);
+        } else {
+          console.log('[Payment UI] using catalog pre-created event (PAYMENT_UI_CREATE_EVENT=0)');
+          const target = resolvePrecreatedEvent();
+          const prepPage = new PaymentUiAdminPrepPage(page);
+          await prepPage.run(paymentUiAdminPrepOptionsFromEnv(target.eventId));
+        }
+      } finally {
+        await context.close();
+      }
+      await pause(1_000);
+      await use();
+    },
+    { scope: 'worker', timeout: 25 * 60 * 1000 },
+  ],
+
   paymentUiContext: [
     async ({ browser }, use) => {
       const context = await browser.newContext({
@@ -43,7 +117,8 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
   ],
 
   paymentUiPage: [
-    async ({ paymentUiContext }, use) => {
+    async ({ paymentUiContext, paymentUiWorkerBootstrap }, use) => {
+      void paymentUiWorkerBootstrap;
       const page = await paymentUiContext.newPage();
       const { email, password } = getPaymentUiRegistrationUser();
       const homePage = new HomePage(page);
@@ -63,11 +138,18 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
   failureEvidence: [
     async ({ paymentUiContext, paymentUiPage }, use, testInfo) => {
       void paymentUiPage;
+      const consoleErrors = new ConsoleErrorCollector();
+      consoleErrors.wireContext(paymentUiContext);
+
       const inCi = !!(process.env.CI?.trim() || process.env.TF_BUILD?.trim());
       if (!inCi) {
         await paymentUiContext.tracing.start({ screenshots: true, snapshots: true });
       }
-      await use();
+      try {
+        await use();
+      } finally {
+        consoleErrors.detachContext(paymentUiContext);
+      }
       const failed = testInfo.status !== testInfo.expectedStatus;
       if (!failed) {
         if (!inCi) {
@@ -75,6 +157,16 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         }
         return;
       }
+
+      try {
+        await testInfo.attach('console-error.txt', {
+          body: Buffer.from(consoleErrors.format(), 'utf8'),
+          contentType: 'text/plain',
+        });
+      } catch {
+        // Evidence is best-effort.
+      }
+
       for (const [index, openPage] of paymentUiContext.pages().entries()) {
         if (openPage.isClosed()) continue;
         try {

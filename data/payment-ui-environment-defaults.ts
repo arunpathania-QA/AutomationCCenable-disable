@@ -8,11 +8,11 @@ import {
  * Override per env in env/{env}.env or env/payment-ui/{env}.env.
  */
 export const DEFAULT_PRECREATED_EVENT_KEY_BY_ENV: Record<string, PrecreatedEventCatalogKey> = {
-  support: 'membership_2026_27',
-  preview8: 'membership_2026_27',
-  qa: 'membership_2026_27',
-  hotfix: 'membership_2026_27',
-  prod: 'membership_2026_27',
+  support: 'policy_pipeline_2026_27',
+  preview8: 'policy_pipeline_2026_27',
+  qa: 'policy_pipeline_2026_27',
+  hotfix: 'policy_pipeline_2026_27',
+  prod: 'policy_pipeline_2026_27',
 };
 
 export function defaultPrecreatedEventKeyForEnv(env: string): PrecreatedEventCatalogKey {

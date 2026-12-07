@@ -28,7 +28,7 @@ export class AnnualConventionRegistrationWizardFlow implements IRegistrationWiza
       participantMatch: options.participantMatch,
       financeOrgName: options.financeOrgName,
       chooseParticipants: () =>
-        new FirstAvailableParticipantSelector(this.page).selectOnChooseParticipantsStep(),
+        new FirstAvailableParticipantSelector(this.page).selectOnChooseParticipantsStep(options.participantMatch),
     });
   }
 }

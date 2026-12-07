@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { pause } from '../../utils/pause';
-import { clickWizardNext } from './wizard-navigation.helper';
+import { clickWizardNext, WIZARD_CLASSES_HEADING } from './wizard-navigation.helper';
 
 function cartButton(page: Page) {
   return page
@@ -22,6 +22,97 @@ async function closeParticipantCartIfOpen(page: Page) {
     await cartButton(page).click({ force: true }).catch(() => undefined);
     await pause(800);
   }
+}
+
+/** Participant-column class grid (e.g. January Orientations): click check/uncheck icon under registrant header. */
+async function selectClassInParticipantColumnGrid(page: Page): Promise<boolean> {
+  const table = page.locator('table').filter({ has: page.getByRole('textbox', { name: /Search classes/i }) });
+  if (!(await table.count())) return false;
+
+  const rows = table.locator('tr').filter({ hasText: /credits/i });
+  const rowCount = await rows.count();
+  for (let i = 0; i < rowCount; i++) {
+    const row = rows.nth(i);
+    if (await row.getByRole('img', { name: 'disabled_check' }).isVisible().catch(() => false)) continue;
+
+    const icon = row.getByRole('img', { name: /^(uncheck_icon|check_icon)$/ }).last();
+    if (!(await icon.isVisible().catch(() => false))) continue;
+
+    await icon.scrollIntoViewIfNeeded().catch(() => undefined);
+    await icon.click({ force: true }).catch(async () => {
+      await icon.evaluate((el: HTMLElement) => el.click());
+    });
+    await pause(1_000);
+
+    if (await hasClassSelectionOnGrid(page)) {
+      console.log('[Wizard] class selected via participant-column icon');
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Legacy / alternate layouts: pick class via row checkbox in Select column. */
+async function selectFirstAvailableClassRow(page: Page): Promise<boolean> {
+  const tables = page.locator('table');
+  const tableCount = await tables.count();
+
+  for (let t = tableCount - 1; t >= 0; t--) {
+    const table = tables.nth(t);
+    const hasClassSearch = (await table.getByRole('textbox', { name: /Search classes/i }).count()) > 0;
+    const snippet = (await table.innerText().catch(() => '')).slice(0, 400);
+    const looksLikeClassGrid = hasClassSearch || /Unit Price|Select\b/i.test(snippet);
+    if (!looksLikeClassGrid) continue;
+
+    const rows = table.locator('tbody tr').filter({ hasNotText: /Total Cost/i });
+    const rowCount = await rows.count();
+    for (let i = 0; i < rowCount; i++) {
+      const row = rows.nth(i);
+      if (await row.getByText(/Registration Closed/i).isVisible().catch(() => false)) continue;
+
+      const checkboxes = row.getByRole('checkbox');
+      const cbCount = await checkboxes.count();
+      for (let c = 0; c < cbCount; c++) {
+        const checkbox = checkboxes.nth(c);
+        if (!(await checkbox.isVisible().catch(() => false))) continue;
+        if (await checkbox.isDisabled().catch(() => true)) continue;
+
+        await checkbox.check({ force: true }).catch(async () => {
+          await checkbox.evaluate((el: HTMLElement) => el.click());
+        });
+        await pause(400);
+        if (!(await checkbox.isChecked().catch(() => false))) continue;
+
+        const priceCell = row
+          .getByRole('cell', { name: /^\$/i })
+          .or(row.getByRole('cell', { name: /^(uncheck_icon|check_icon)\s*\$/i }))
+          .first();
+        if (await priceCell.isVisible().catch(() => false)) {
+          await priceCell.click({ force: true }).catch(() => undefined);
+          await pause(400);
+        }
+        console.log('[Wizard] class selected via row checkbox');
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export async function hasClassSelectionOnGrid(page: Page): Promise<boolean> {
+  const totalCell = page.getByRole('cell', { name: /\d+\s+Item\(s\)/i }).first();
+  if (await totalCell.isVisible().catch(() => false)) {
+    const text = (await totalCell.innerText().catch(() => '')).replace(/\s+/g, ' ');
+    if (/[1-9]\d*\s+Item\(s\)/i.test(text)) return true;
+  }
+
+  const tables = page.locator('table');
+  const tableCount = await tables.count();
+  for (let t = 0; t < tableCount; t++) {
+    const checked = await tables.nth(t).locator('tbody tr').getByRole('checkbox', { checked: true }).count();
+    if (checked > 0) return true;
+  }
+  return false;
 }
 
 async function peekAddedInCart(page: Page, kind: 'session' | 'class'): Promise<boolean> {
@@ -48,34 +139,10 @@ export async function selectAndVerifySessionOrClass(page: Page, kind: 'session' 
   await page.getByText('Loading...', { exact: true }).waitFor({ state: 'hidden', timeout: 60_000 }).catch(() => undefined);
 
   if (kind === 'class') {
-    const classGrid = page
-      .getByRole('cell', { name: /^(uncheck_icon|check_icon|disabled_check)\s*\$/i })
-      .or(page.getByText('Added', { exact: true }))
-      .first();
-    for (let loadAttempt = 1; loadAttempt <= 3; loadAttempt += 1) {
-      await page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => undefined);
-      if (await classGrid.isVisible().catch(() => false)) break;
-      console.log(`[Wizard] class list still loading, re-enter step ${loadAttempt}/3`);
-      const onSessions = await page
-        .getByRole('heading', { name: /Step \d+ - Select Sessions/i })
-        .isVisible()
-        .catch(() => false);
-      if (onSessions) {
-        await page.getByRole('link', { name: 'Previous' }).first().click();
-        await expect(page.getByRole('heading', { name: /Step \d+ - Select Sessions/i })).toBeVisible({
-          timeout: 20_000,
-        });
-        await page.getByRole('button', { name: 'Next' }).first().click({ force: true });
-      } else {
-        await page.getByRole('link', { name: 'Previous' }).first().click().catch(() => undefined);
-        await clickWizardNext(page);
-      }
-      await expect(page.getByRole('heading', { name: /Step \d+ - Select Classes/i })).toBeVisible({
-        timeout: 20_000,
-      });
-      await page.getByText('Loading...', { exact: true }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);
-    }
-    await expect(classGrid).toBeVisible({ timeout: 30_000 });
+    await page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => undefined);
+    await expect(page.getByRole('heading', { name: WIZARD_CLASSES_HEADING })).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole('textbox', { name: /Search classes/i }).first()).toBeVisible({ timeout: 30_000 });
+    await page.getByText('Loading...', { exact: true }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);
   }
 
   await pause(kind === 'class' ? 800 : 1_200);
@@ -115,47 +182,80 @@ export async function selectAndVerifySessionOrClass(page: Page, kind: 'session' 
         });
       });
     } else {
-      const disabledPrice = page.getByRole('cell', { name: /^disabled_check\s*\$/i }).first();
-      if (await disabledPrice.isVisible().catch(() => false)) {
-        throw new Error(
-          'Class price is disabled because this participant is already registered for the same date/time.',
-        );
+      const hasClassSearch = await page
+        .getByRole('textbox', { name: /Search classes/i })
+        .first()
+        .isVisible()
+        .catch(() => false);
+      let pickedRow = false;
+      if (hasClassSearch) {
+        pickedRow = await selectClassInParticipantColumnGrid(page);
+        if (!pickedRow) {
+          pickedRow = await selectFirstAvailableClassRow(page);
+        }
       }
-      const classPriceCell = page.getByRole('cell', { name: /^(uncheck_icon|check_icon)\s*\$/i }).first();
-      const classPriceIcon = classPriceCell.getByRole('img', { name: /^(uncheck_icon|check_icon)$/ }).first();
-      const classUncheck = priceUncheck.or(unchecks.first());
 
-      if (await classUncheck.isVisible().catch(() => false)) {
-        await classUncheck.scrollIntoViewIfNeeded().catch(() => undefined);
-        await classUncheck.click({ force: true }).catch(async () => {
-          await classUncheck.evaluate((el: HTMLElement) => {
-            ((el.closest('td') as HTMLElement | null) || el).click();
-          });
-        });
-      } else {
-        await expect(classPriceIcon.or(classPriceCell).first()).toBeVisible({ timeout: 45_000 });
-        await pause(500);
-        if (await classPriceIcon.isVisible().catch(() => false)) {
-          await classPriceIcon.scrollIntoViewIfNeeded().catch(() => undefined);
-          await classPriceIcon.click({ force: true }).catch(async () => {
-            await classPriceIcon.evaluate((el: HTMLElement) => {
+      if (pickedRow && (await hasClassSelectionOnGrid(page))) {
+        await pause(600);
+      } else if (!(await hasClassSelectionOnGrid(page))) {
+      const hasUnitPriceIcons = await page
+        .getByRole('img', { name: /^(uncheck_icon|check_icon)$/ })
+        .first()
+        .isVisible()
+        .catch(() => false);
+
+      if (!hasUnitPriceIcons && !pickedRow) {
+        throw new Error('No selectable class found (checkbox or Unit Price icon).');
+      }
+
+      if (!pickedRow && hasUnitPriceIcons) {
+        const disabledPrice = page.getByRole('cell', { name: /^disabled_check\s*\$/i }).first();
+        if (await disabledPrice.isVisible().catch(() => false)) {
+          throw new Error(
+            'Class price is disabled because this participant is already registered for the same date/time.',
+          );
+        }
+        const classPriceCell = page.getByRole('cell', { name: /^(uncheck_icon|check_icon)\s*\$/i }).first();
+        const classPriceIcon = classPriceCell.getByRole('img', { name: /^(uncheck_icon|check_icon)$/ }).first();
+        const classUncheck = priceUncheck.or(unchecks.first());
+
+        if (await classUncheck.isVisible().catch(() => false)) {
+          await classUncheck.scrollIntoViewIfNeeded().catch(() => undefined);
+          await classUncheck.click({ force: true }).catch(async () => {
+            await classUncheck.evaluate((el: HTMLElement) => {
               ((el.closest('td') as HTMLElement | null) || el).click();
             });
           });
         } else {
-          await classPriceCell.scrollIntoViewIfNeeded().catch(() => undefined);
-          await classPriceCell.click({ force: true }).catch(async () => {
-            await classPriceCell.evaluate((el: HTMLElement) => el.click());
-          });
+          await expect(classPriceIcon.or(classPriceCell).first()).toBeVisible({ timeout: 45_000 });
+          await pause(500);
+          if (await classPriceIcon.isVisible().catch(() => false)) {
+            await classPriceIcon.scrollIntoViewIfNeeded().catch(() => undefined);
+            await classPriceIcon.click({ force: true }).catch(async () => {
+              await classPriceIcon.evaluate((el: HTMLElement) => {
+                ((el.closest('td') as HTMLElement | null) || el).click();
+              });
+            });
+          } else {
+            await classPriceCell.scrollIntoViewIfNeeded().catch(() => undefined);
+            await classPriceCell.click({ force: true }).catch(async () => {
+              await classPriceCell.evaluate((el: HTMLElement) => el.click());
+            });
+          }
         }
+      }
       }
     }
 
     await pause(1_500);
 
     if (await peekAddedInCart(page, kind)) {
-      console.log(`[Wizard] ${kind} confirmed in cart after attempt ${attempt}`);
-      break;
+      if (kind === 'class' && !(await hasClassSelectionOnGrid(page))) {
+        console.log('[Wizard] cart open but no class row checked — continuing class selection');
+      } else {
+        console.log(`[Wizard] ${kind} confirmed in cart after attempt ${attempt}`);
+        break;
+      }
     }
     if (
       await page
@@ -164,6 +264,10 @@ export async function selectAndVerifySessionOrClass(page: Page, kind: 'session' 
         .isVisible()
         .catch(() => false)
     ) {
+      break;
+    }
+    if (kind === 'class' && (await hasClassSelectionOnGrid(page))) {
+      console.log('[Wizard] class row checkbox remains checked after attempt', attempt);
       break;
     }
   }

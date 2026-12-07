@@ -2,7 +2,7 @@ import { expect, test } from '../../fixtures/payment-validation.fixture';
 import { getPaymentUiFinanceOrgName, getPaymentUiRegistrationUser } from '../../data/payment-ui-registration-user';
 import { annotateCase } from '../../utils/report-meta';
 import { annotatePaymentUiValidationCase } from '../../utils/payment-ui-case-meta';
-import { resolvePrecreatedEvent } from '../../utils/precreated-event-resolver';
+import { resolvePaymentUiEventTarget } from '../../utils/payment-ui-event-target';
 import { RegistrationDetailIdentityReader } from '../../pages/RegistrationtProcess/registration-detail-identity.reader';
 import {
   buildPaymentUiHandoffFromPage,
@@ -55,7 +55,7 @@ test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
     }
     test.setTimeout(900_000);
 
-    const target = resolvePrecreatedEvent();
+    const target = resolvePaymentUiEventTarget();
     const registrant = getPaymentUiRegistrationUser();
     const financeOrgName = getPaymentUiFinanceOrgName();
 

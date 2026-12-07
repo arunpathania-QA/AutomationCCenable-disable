@@ -15,7 +15,7 @@ const HEADING_PATTERNS: Array<{ kind: WizardStepKind; pattern: RegExp }> = [
   { kind: 'choose-participants', pattern: /Step \d+ - Choose Participants/i },
   { kind: 'confirm-user', pattern: /Step \d+ - Confirm\/Update User/i },
   { kind: 'select-sessions', pattern: /Step \d+ - Select Sessions/i },
-  { kind: 'select-classes', pattern: /Step \d+ - Select Classes/i },
+  { kind: 'select-classes', pattern: /Step \d+ - (?:Select )?Classes/i },
   { kind: 'supporting-documents', pattern: /Step \d+ - Supporting Documents/i },
   { kind: 'submit-registration', pattern: /Step \d+ - Submit Registration/i },
 ];
@@ -25,19 +25,27 @@ const STEPPER_LABELS: Array<{ kind: WizardStepKind; pattern: RegExp }> = [
   { kind: 'choose-participants', pattern: /Choose Participants/i },
   { kind: 'confirm-user', pattern: /Confirm\/Update User/i },
   { kind: 'select-sessions', pattern: /Select Sessions/i },
-  { kind: 'select-classes', pattern: /Select Classes/i },
+  { kind: 'select-classes', pattern: /(?:Select )?Classes/i },
   { kind: 'supporting-documents', pattern: /Supporting Documents/i },
   { kind: 'submit-registration', pattern: /Submit Registration/i },
 ];
 
-/** Active step from the wizard heading. */
+/** Active step from the wizard heading (highest visible Step N wins — avoids stale lower-step headings). */
 export async function detectCurrentWizardStep(page: Page): Promise<WizardStepKind | null> {
+  const visible: Array<{ kind: WizardStepKind; stepNum: number }> = [];
+
   for (const { kind, pattern } of HEADING_PATTERNS) {
-    if (await page.getByRole('heading', { name: pattern }).first().isVisible().catch(() => false)) {
-      return kind;
-    }
+    const heading = page.getByRole('heading', { name: pattern }).first();
+    if (!(await heading.isVisible().catch(() => false))) continue;
+
+    const text = (await heading.innerText().catch(() => '')).trim();
+    const stepNum = Number(text.match(/Step\s+(\d+)/i)?.[1] ?? 0);
+    visible.push({ kind, stepNum });
   }
-  return null;
+
+  if (!visible.length) return null;
+  visible.sort((a, b) => b.stepNum - a.stepNum);
+  return visible[0].kind;
 }
 
 /** Step labels visible in the sticky header stepper (registration order). */

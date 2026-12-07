@@ -52,11 +52,11 @@ variables:
   - name: PAYMENT_UI_FINANCE_ORG_NAME
     value: 'ServiceBus Organization'
   - name: PRECREATED_EVENT_KEY
-    value: 'membership_2026_27'
+    value: 'policy_pipeline_2026_27'
   - name: PRECREATED_EVENT_NAME
-    value: '2026 Annual Convention'
+    value: '2026-2027 Policy Pipeline'
   - name: PRECREATED_EVENT_ID
-    value: 'dde3c0ed-dd7f-4699-8019-a7b8719b21da'
+    value: 'e5c6a717-6e94-4433-055e-08dee1d99de5'
 
 pool:
   vmImage: ubuntu-24.04

@@ -9,10 +9,12 @@ import {
   expectWizardStep,
 } from './wizard-navigation.helper';
 import { detectCurrentWizardStep, readWizardStepPlan, type WizardStepKind } from './wizard-step-kind';
-import { selectAndVerifySessionOrClass } from './session-class-selection.helper';
+import { hasClassSelectionOnGrid, selectAndVerifySessionOrClass } from './session-class-selection.helper';
 
 export type RegistrationWizardDriverOptions = {
   participantMatch?: string;
+  /** Text expected on Confirm/Update User (defaults to participantMatch). */
+  confirmPersonMatch?: string;
   financeOrgName?: string;
   /** Runs on Choose Participants when set; otherwise only Next is used. */
   chooseParticipants?: () => Promise<SelectedParticipant>;
@@ -55,15 +57,22 @@ export class RegistrationWizardDriver extends BasePage {
           if (options.chooseParticipants) {
             const selected = await options.chooseParticipants();
             options.participantMatch = selected.participantMatch;
+            options.confirmPersonMatch = selected.displayName ?? selected.participantMatch;
           } else if (!options.participantMatch) {
             throw new Error('Choose Participants requires chooseParticipants() or participantMatch.');
           }
           await clickWizardNextUntilStepChanges(this.page, 'choose-participants');
           break;
 
-        case 'confirm-user':
-          await this.advanceFromConfirmUser(options.participantMatch ?? '');
+        case 'confirm-user': {
+          const stillConfirm = (await detectCurrentWizardStep(this.page)) === 'confirm-user';
+          if (!stillConfirm) {
+            console.log('[Wizard] Confirm/Update User skipped — wizard already on a later step');
+            break;
+          }
+          await this.advanceFromConfirmUser(options.confirmPersonMatch ?? options.participantMatch ?? '');
           break;
+        }
 
         case 'select-sessions':
           if (this.stepPlan.length > 0 && !this.stepPlan.includes('select-sessions')) {
@@ -79,8 +88,21 @@ export class RegistrationWizardDriver extends BasePage {
             throw new Error('On Select Classes but step is not in the stepper plan — check step detection.');
           }
           await selectAndVerifySessionOrClass(this.page, 'class');
+          await expect
+            .poll(
+              async () => {
+                const gridOk = await hasClassSelectionOnGrid(this.page);
+                const blocked = await this.page
+                  .getByText(/select one class per registrant/i)
+                  .isVisible()
+                  .catch(() => false);
+                return gridOk && !blocked;
+              },
+              { timeout: 30_000, message: 'Waiting for at least one class row to be selected' },
+            )
+            .toBe(true);
           await this.clickNextFromStep();
-          await this.waitForStepChange('select-classes');
+          await clickWizardNextUntilStepChanges(this.page, 'select-classes', 5);
           break;
 
         case 'supporting-documents':
@@ -104,7 +126,7 @@ export class RegistrationWizardDriver extends BasePage {
   }
 
   private async advanceFromConfirmUser(participantMatch: string) {
-    const afterConfirmHeading = /Step \d+ - (Select Sessions|Select Classes|Supporting Documents|Submit Registration)/i;
+    const afterConfirmHeading = /Step \d+ - (Select Sessions|(?:Select )?Classes|Supporting Documents|Submit Registration)/i;
 
     if (await this.page.getByRole('heading', { name: afterConfirmHeading }).first().isVisible().catch(() => false)) {
       console.log('[Wizard] Confirm/Update User — content already on a later step (fast navigation)');

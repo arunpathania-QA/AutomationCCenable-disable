@@ -7,6 +7,9 @@ export async function expectWizardStep(page: Page, name: RegExp | string) {
   await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 30_000 });
 }
 
+/** Annual Convention uses "Step N - Classes" instead of "Select Classes". */
+export const WIZARD_CLASSES_HEADING = /Step \d+ - (?:Select )?Classes/i;
+
 const selectedParticipantsBar = /View Selected Participant\(s\):\s*[1-9]/i;
 
 /** Choose Participants: cart / selected count must show at least one before Next. */

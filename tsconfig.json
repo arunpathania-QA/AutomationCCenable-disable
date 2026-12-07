@@ -19,6 +19,7 @@
     "reporters",
     "playwright.config.ts",
     "playwright.payment-ui.config.ts",
-    "playwright.payment-ui.preview8.config.ts"
+    "playwright.payment-ui.preview8.config.ts",
+    "playwright.event-creation.config.ts"
   ]
 }
