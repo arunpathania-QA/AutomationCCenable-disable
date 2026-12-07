@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { pause } from '../utils/pause';
 import { pickDate } from '../utils/datepicker';
+import { addEventButton, clickAddEvent } from './events/events-list.locators';
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -8,11 +9,8 @@ export class EventsPage {
   constructor(private readonly page: Page) {}
 
   async openAddEvent() {
-    const addEvent = this.page.getByRole('button', { name: /Add Event/i });
-    await expect(addEvent).toBeVisible({ timeout: 30_000 });
-    await addEvent.scrollIntoViewIfNeeded();
-    await expect(addEvent).toBeEnabled({ timeout: 20_000 });
-    await addEvent.click({ timeout: 30_000 });
+    await expect(addEventButton(this.page)).toBeVisible({ timeout: 30_000 });
+    await clickAddEvent(this.page);
   }
 
   async createEvent(options: {
