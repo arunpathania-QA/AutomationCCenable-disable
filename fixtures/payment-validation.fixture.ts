@@ -26,11 +26,21 @@ import { resolvePrecreatedEvent } from '../utils/precreated-event-resolver';
 import { pause } from '../utils/pause';
 import { ConsoleErrorCollector } from '../utils/console-error-collector';
 
-const PAYMENT_UI_TRACE_OPTIONS = { screenshots: true, snapshots: true, sources: true } as const;
 const ADMIN_BOOTSTRAP_TRACE_PATH = path.resolve(
   process.cwd(),
   'test-results/payment-ui/admin-bootstrap-trace.zip',
 );
+
+async function saveContextTrace(context: BrowserContext, zipPath: string): Promise<void> {
+  try {
+    fs.mkdirSync(path.dirname(zipPath), { recursive: true });
+    await context.tracing.stop({ path: zipPath });
+    console.log(`[Payment UI] trace written: ${zipPath}`);
+    console.log(`Open with: npx playwright show-trace "${zipPath}"`);
+  } catch {
+    // Tracing may be off or already stopped (config handles retain-on-failure for test context).
+  }
+}
 
 type PaymentValidationFixtures = {
   myRegistrationsNav: MyRegistrationsNavigationPage;
@@ -76,7 +86,6 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         baseURL: requireBaseUrl(),
       });
       const page = await context.newPage();
-      await context.tracing.start(PAYMENT_UI_TRACE_OPTIONS);
       let saveBootstrapTrace = false;
       try {
         const prep = new PaymentUiAdminPrepPage(page);
@@ -114,12 +123,7 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         throw error;
       } finally {
         if (saveBootstrapTrace) {
-          fs.mkdirSync(path.dirname(ADMIN_BOOTSTRAP_TRACE_PATH), { recursive: true });
-          await context.tracing.stop({ path: ADMIN_BOOTSTRAP_TRACE_PATH }).catch(() => undefined);
-          console.log(`[Payment UI] admin bootstrap trace: ${ADMIN_BOOTSTRAP_TRACE_PATH}`);
-          console.log('Open with: npx playwright show-trace test-results/payment-ui/admin-bootstrap-trace.zip');
-        } else {
-          await context.tracing.stop().catch(() => undefined);
+          await saveContextTrace(context, ADMIN_BOOTSTRAP_TRACE_PATH);
         }
         await context.close();
       }
@@ -166,7 +170,6 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
       const consoleErrors = new ConsoleErrorCollector();
       consoleErrors.wireContext(paymentUiContext);
 
-      await paymentUiContext.tracing.start(PAYMENT_UI_TRACE_OPTIONS);
       try {
         await use();
       } finally {
@@ -174,7 +177,6 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
       }
       const failed = testInfo.status !== testInfo.expectedStatus;
       if (!failed) {
-        await paymentUiContext.tracing.stop().catch(() => undefined);
         return;
       }
 
@@ -197,13 +199,11 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         }
       }
       const tracePath = testInfo.outputPath('trace.zip');
+      await saveContextTrace(paymentUiContext, tracePath);
       try {
-        await paymentUiContext.tracing.stop({ path: tracePath });
         await testInfo.attach('trace', { path: tracePath, contentType: 'application/zip' });
-        console.log(`[Payment UI] test trace: ${tracePath}`);
-        console.log(`Open with: npx playwright show-trace "${tracePath}"`);
       } catch {
-        // Evidence is best-effort.
+        // Playwright retain-on-failure may already attach trace under test-results.
       }
     },
     { auto: true },
