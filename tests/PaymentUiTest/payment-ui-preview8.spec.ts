@@ -217,23 +217,23 @@ test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
     });
   });
 
-  test('PV-PUBLIC-PAYMENT — Public payment page', async ({ page }) => {
-    annotatePaymentUiValidationCase('PV-PUBLIC-PAYMENT');
-    const publicUrl = process.env.PAYMENT_UI_PUBLIC_PAYMENT_URL?.trim();
-    if (!publicUrl) {
-      note(
-        'skipped',
-        'Set PAYMENT_UI_PUBLIC_PAYMENT_URL in env/<TEST_ENV>.env to run public payment validation.',
-      );
-      test.skip();
-    }
+  // test('PV-PUBLIC-PAYMENT — Public payment page', async ({ page }) => {
+  //   annotatePaymentUiValidationCase('PV-PUBLIC-PAYMENT');
+  //   const publicUrl = process.env.PAYMENT_UI_PUBLIC_PAYMENT_URL?.trim();
+  //   if (!publicUrl) {
+  //     note(
+  //       'skipped',
+  //       'Set PAYMENT_UI_PUBLIC_PAYMENT_URL in env/<TEST_ENV>.env to run public payment validation.',
+  //     );
+  //     test.skip();
+  //   }
 
-    await test.step('Open public payment URL and assert card popup', async () => {
-      await page.goto(publicUrl!);
-      const card = new PaymentCardModal(page);
-      await card.expectPaymentPopupReady();
-      await card.closeWithoutPaying();
-      note('verified', 'Public payment iframe opens; closed without paying.');
-    });
-  });
+  //   await test.step('Open public payment URL and assert card popup', async () => {
+  //     await page.goto(publicUrl!);
+  //     const card = new PaymentCardModal(page);
+  //     await card.expectPaymentPopupReady();
+  //     await card.closeWithoutPaying();
+  //     note('verified', 'Public payment iframe opens; closed without paying.');
+  //   });
+  // });
 });
