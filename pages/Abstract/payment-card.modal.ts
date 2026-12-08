@@ -1,4 +1,5 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
+import { attachScreenshot } from '../../utils/evidence';
 import { BasePage } from './base-page';
 
 /** Headless CI gateways often need longer; each wait is capped at 90s. */
@@ -98,9 +99,27 @@ export class PaymentCardModal extends BasePage {
 
   async expectCreditCardSelectPayment() {
     await expect(this.page.getByText('Credit Card Select Payment')).toBeVisible({ timeout: 20_000 });
-    await expect(this.page.getByRole('button', { name: 'Proceed', exact: true })).toBeVisible({
-      timeout: 15_000,
-    });
+    const proceed = this.page.getByRole('button', { name: 'Proceed', exact: true });
+    await expect(proceed).toBeVisible({ timeout: 15_000 });
+    await expect(proceed).toBeEnabled({ timeout: 15_000 });
+    await this.captureProceed('enabled-visible');
+  }
+
+  /** Screenshot for the report: Proceed is on screen and enabled, and the page after it is clicked. */
+  private async captureProceed(when: 'enabled-visible' | 'after-click') {
+    console.log(`[Proceed] screenshot ${when} url=${this.page.url()}`);
+    await attachScreenshot(this.page, `proceed-${when}.png`);
+  }
+
+  private async clickEnabledProceed(proceed: Locator, timeout: number) {
+    await expect(proceed).toBeVisible({ timeout });
+    await expect(proceed).toBeEnabled({ timeout });
+    await proceed.scrollIntoViewIfNeeded().catch(() => undefined);
+    await this.captureProceed('enabled-visible');
+    await proceed.click();
+    console.log(`[Proceed] clicked url=${this.page.url()}`);
+    await this.page.waitForTimeout(1_000).catch(() => undefined);
+    await this.captureProceed('after-click');
   }
 
   /** Revenue payment detail: `<a class="btn btn-primary edit-btn-width"> Proceed </a>` */
@@ -139,11 +158,7 @@ export class PaymentCardModal extends BasePage {
       )
       .toBeTruthy();
 
-    const proceed = this.paymentDetailProceed();
-    await expect(proceed).toBeVisible({ timeout: 15_000 });
-    await expect(proceed).toBeEnabled({ timeout: 15_000 });
-    await proceed.click();
-    console.log('proceed clicked');
+    await this.clickEnabledProceed(this.paymentDetailProceed(), 15_000);
   }
 
   async proceedPaymentDetailPage() {
@@ -171,9 +186,7 @@ export class PaymentCardModal extends BasePage {
       if (
         await this.page.getByText('Credit Card Select Payment').isVisible({ timeout: stepTimeout }).catch(() => false)
       ) {
-        const proceed = this.creditCardSelectProceed();
-        await expect(proceed).toBeVisible({ timeout: stepTimeout });
-        await proceed.click();
+        await this.clickEnabledProceed(this.creditCardSelectProceed(), stepTimeout);
         await expect(this.paymentOverlay())
           .toBeVisible({ timeout: paymentModalTimeoutMs(30_000, 90_000) })
           .catch(() => undefined);
