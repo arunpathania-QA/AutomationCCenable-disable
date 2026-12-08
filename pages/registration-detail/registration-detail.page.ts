@@ -133,6 +133,54 @@ export class RegistrationDetailPage {
   }
 
   /**
+   * Hard refresh (ignore browser cache) on Registration Details after a successful register.
+   * Strips query strings such as "?openPayment=true", reloads, waits for content, and re-checks IDs.
+   */
+  async hardRefreshRegistrationDetail(
+    expected: { groupId: string; registrationId: string },
+    cleanDetailUrl?: string
+  ): Promise<void> {
+    await this.verifyLoaded();
+
+    const url = new URL(cleanDetailUrl?.trim() || this.page.url());
+    url.search = '';
+    const target = url.toString();
+
+    if (this.page.url() !== target) {
+      await this.page.goto(target, { waitUntil: 'domcontentloaded' });
+      await this.verifyLoaded();
+      await this.verifyDisplayedIds(expected);
+    }
+
+    const cdp = await this.page.context().newCDPSession(this.page);
+    try {
+      await Promise.all([
+        this.page.waitForLoadState('domcontentloaded'),
+        cdp.send('Page.reload', { ignoreCache: true }),
+      ]);
+    } finally {
+      await cdp.detach();
+    }
+
+    await this.verifyLoaded();
+    await this.page.waitForLoadState('networkidle').catch(() => undefined);
+    await this.verifyDisplayedIds(expected);
+  }
+
+  /**
+   * Passive check: the post-register workflow must not open sd-payment-gateway-popup
+   * (for example via ?openPayment=true). No click on Complete Payment.
+   */
+  async expectPaymentGatewayPopupAbsent(): Promise<void> {
+    await this.verifyLoaded();
+    await this.page.waitForLoadState('networkidle').catch(() => undefined);
+    await expect(
+      this.page.locator('sd-payment-gateway-popup'),
+      'The Complete Payment gateway popup (sd-payment-gateway-popup) opened, but it must not be accessible when credit card payments are disabled'
+    ).toHaveCount(0, { timeout: 15_000 });
+  }
+
+  /**
    * CRITICAL CHECK: "Complete Payment" must NOT be available.
    * The page must be fully loaded first, so "absent" cannot simply mean
    * "not loaded yet". Buttons, links, menu items and any visible text that says

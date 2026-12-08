@@ -322,10 +322,26 @@ function defineEventTests(event: MolEvent, eventIndex: number): void {
           recovered ? 'test1-09-registration-recovered.png' : 'test1-09-registration-complete.png'
         );
 
-        // The next test continues on this same page, so a payment window popped up by the application
-        // must not be left covering the side menu.
-        if (await registrationDetailPage.dismissPopupIfShown()) {
-          note('payment-popup', 'The application showed a window after registering; it was closed before Test 2.');
+        if (submitted.confirmed) {
+          await test.step('Hard refresh Registration Details before Complete Payment validation', async () => {
+            await registrationDetailPage.hardRefreshRegistrationDetail(
+              { groupId, registrationId },
+              detailUrl || undefined
+            );
+            note('refreshed', 'Registration Details hard-refreshed (cache bypass); same Group/Registration ID re-verified.');
+          });
+
+          await test.step(
+            'Verify Complete Payment control and payment gateway popup are not accessible on Registration Details',
+            async () => {
+              await registrationDetailPage.expectPaymentGatewayPopupAbsent();
+              await registrationDetailPage.expectCompletePaymentAbsent();
+              note(
+                'verified',
+                'No sd-payment-gateway-popup and no Complete Payment control on post-register Registration Details.'
+              );
+            }
+          );
         }
       });
     });
