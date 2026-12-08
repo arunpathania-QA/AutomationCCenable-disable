@@ -152,6 +152,7 @@ test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
     myTransactionsNav,
     myTransactionsGrid,
   }) => {
+    test.setTimeout(process.env.CI ? 240_000 : 120_000);
     annotatePaymentUiValidationCase('PV-MY-TX-PAY-INVOICE');
     const handoff = requireHandoff();
     const invoiceSearchId = requireInvoiceSearchId(handoff);

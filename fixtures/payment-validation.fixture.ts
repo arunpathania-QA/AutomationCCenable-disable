@@ -190,13 +190,7 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
           // Evidence is best-effort.
         }
       }
-      const tracePath = testInfo.outputPath('trace.zip');
-      await saveContextTrace(paymentUiContext, tracePath);
-      try {
-        await testInfo.attach('trace', { path: tracePath, contentType: 'application/zip' });
-      } catch {
-        // Playwright retain-on-failure may already attach trace under test-results.
-      }
+      // trace: retain-on-failure in playwright.payment-ui.config.ts — do not tracing.stop() here.
     },
     { auto: true },
   ],

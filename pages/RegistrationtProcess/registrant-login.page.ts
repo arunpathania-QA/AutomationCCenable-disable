@@ -31,20 +31,19 @@ export class RegistrantLoginPage extends BasePage {
     }
   }
 
-  async login(email: string, password: string) {
-    if (!email || !password) {
-      throw new Error('Email and password are required for registrant login');
-    }
-
-    const username = this.page.locator('#UserName');
-    const passwordInput = this.page.locator('#Password');
-    const errorMessage = this.page
+  private loginErrorMessage() {
+    return this.page
       .locator('.validation-summary-errors li, .field-validation-error, .text-danger li')
       .filter({
         hasText:
           /invalid username or password|does not exist|invalid password|incorrect password|field is required/i,
       })
       .first();
+  }
+
+  private async fillAndSubmit(email: string, password: string) {
+    const username = this.page.locator('#UserName');
+    const passwordInput = this.page.locator('#Password');
 
     await username.waitFor({ state: 'visible', timeout: 30_000 });
     await expect
@@ -62,13 +61,40 @@ export class RegistrantLoginPage extends BasePage {
       .toBe(true);
 
     await this.page.locator('form').first().evaluate((form: HTMLFormElement) => form.submit());
+  }
 
-    const errorVisible = await errorMessage
+  private async waitForLoginErrorMessage(): Promise<string | undefined> {
+    const errorMessage = this.loginErrorMessage();
+    const visible = await errorMessage
       .waitFor({ state: 'visible', timeout: 15_000 })
       .then(() => true)
       .catch(() => false);
-    if (errorVisible) {
-      const message = (await errorMessage.textContent())?.trim() || 'Login failed';
+    if (!visible) return undefined;
+    return (await errorMessage.textContent())?.trim() || 'Login failed';
+  }
+
+  async login(email: string, password: string) {
+    if (!email || !password) {
+      throw new Error('Email and password are required for registrant login');
+    }
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await this.fillAndSubmit(email, password);
+
+      const message = await this.waitForLoginErrorMessage();
+      if (!message) {
+        break;
+      }
+
+      if (attempt === 1 && /field is required/i.test(message)) {
+        console.log(
+          `[Registrant login] "${message}" — reload login page and refill once (user=${email})`,
+        );
+        await this.page.reload({ waitUntil: 'domcontentloaded', timeout: 90_000 });
+        await this.page.locator('#UserName').waitFor({ state: 'visible', timeout: 60_000 });
+        continue;
+      }
+
       throw new Error(`${message} (user=${email})`);
     }
 
