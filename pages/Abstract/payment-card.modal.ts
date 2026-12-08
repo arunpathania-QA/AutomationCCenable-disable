@@ -141,8 +141,9 @@ export class PaymentCardModal extends BasePage {
 
     const proceed = this.paymentDetailProceed();
     await expect(proceed).toBeVisible({ timeout: 15_000 });
-    await proceed.scrollIntoViewIfNeeded();
+    await expect(proceed).toBeEnabled({ timeout: 15_000 });
     await proceed.click();
+    console.log('proceed clicked');
   }
 
   async proceedPaymentDetailPage() {
