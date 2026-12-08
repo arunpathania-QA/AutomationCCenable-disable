@@ -14,20 +14,7 @@ const registrantRequired = [
   'PAYMENT_UI_FINANCE_ORG_NAME',
 ];
 
-function createEventModeEnabled() {
-  const raw = (process.env.PAYMENT_UI_CREATE_EVENT || '1').trim().toLowerCase();
-  return !(raw === '0' || raw === 'false' || raw === 'no');
-}
-
-function adminPrepEnabled() {
-  const raw = (process.env.PAYMENT_UI_ADMIN_PREP || '1').trim().toLowerCase();
-  return !(raw === '0' || raw === 'false' || raw === 'no');
-}
-
 const required = [...registrantRequired];
-if (createEventModeEnabled() && adminPrepEnabled()) {
-  required.push('LOGIN_USERNAME', 'LOGIN_PASSWORD');
-}
 const environment = (process.env.TEST_ENV || 'support').trim().toLowerCase();
 
 function fail(message) {

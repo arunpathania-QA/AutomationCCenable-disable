@@ -14,7 +14,7 @@ import { MyRegistrationsGridPage } from '../pages/MyRegstrationtPages/my-registr
 import { MyRegistrationsNavigationPage } from '../pages/MyRegstrationtPages/my-registrations.navigation.page';
 import { RegistrationDetailPaymentPage } from '../pages/MyRegstrationtPages/registration-detail-payment.page';
 import { isPaymentUiAdminPrepEnabled, paymentUiAdminPrepOptionsFromEnv } from '../data/payment-ui-admin-prep.config';
-import { formatLoginIdForPipelineLog } from '../data/payment-ui-admin-user';
+import { formatLoginIdForPipelineLog, getPaymentUiAdminUser } from '../data/payment-ui-admin-user';
 import { EventCreationOrchestrator } from '../pages/Admin/event-creation.orchestrator';
 import { PaymentUiAdminPrepPage } from '../pages/Admin/payment-ui-admin-prep.page';
 import { isPaymentUiCreateEventMode } from '../utils/payment-ui-create-event-mode';
@@ -73,15 +73,6 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         return;
       }
 
-      const hasAdminLogin =
-        !!(process.env.PAYMENT_UI_ADMIN_EMAIL?.trim() || process.env.LOGIN_USERNAME?.trim()) &&
-        !!(process.env.PAYMENT_UI_ADMIN_PASSWORD?.trim() || process.env.LOGIN_PASSWORD?.trim());
-      if (!hasAdminLogin) {
-        console.log('[Payment UI Admin] skipped — set LOGIN_USERNAME/LOGIN_PASSWORD or PAYMENT_UI_ADMIN_*');
-        await use();
-        return;
-      }
-
       const context = await browser.newContext({
         ...DESKTOP_CHROME,
         baseURL: requireBaseUrl(),
@@ -92,8 +83,7 @@ export const test = precreatedBase.extend<PaymentValidationFixtures, PaymentUiSh
         const prep = new PaymentUiAdminPrepPage(page);
 
         if (isPaymentUiCreateEventMode()) {
-          const adminEmail =
-            process.env.PAYMENT_UI_ADMIN_EMAIL?.trim() || process.env.LOGIN_USERNAME?.trim() || '(unset)';
+          const adminEmail = getPaymentUiAdminUser().email;
           console.log(
             `[Payment UI] creating new event before registration (PAYMENT_UI_CREATE_EVENT=1, admin login id=${formatLoginIdForPipelineLog(adminEmail)}, headless=${process.env.CI ? 'CI' : process.env.HEADLESS ?? 'local'})`,
           );

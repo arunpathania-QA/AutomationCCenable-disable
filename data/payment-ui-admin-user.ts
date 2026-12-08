@@ -1,21 +1,24 @@
-/** Admin used for Payment UI pre-registration setup (event visibility, role permissions). */
+/** First login (event creation). Used when Azure has no PAYMENT_UI_ADMIN_* variables. */
+const HARDCODED_ADMIN_EMAIL = 'admin@crescerance.com';
+const HARDCODED_ADMIN_PASSWORD = 'Credit Crunch@2027!QA';
+
+function envValue(name: string): string {
+  const value = process.env[name]?.trim() || '';
+  if (!value || /^\$\([^)]+\)$/.test(value)) return '';
+  return value;
+}
+
+/** Admin used for the first login (event creation). Not the registrant and not LOGIN_USERNAME. */
 export function getPaymentUiAdminUser(): { email: string; password: string } {
-  const email =
-    process.env.PAYMENT_UI_ADMIN_EMAIL?.trim() ||
-    process.env.LOGIN_USERNAME?.trim() ||
-    '';
-  const password =
-    process.env.PAYMENT_UI_ADMIN_PASSWORD?.trim() ||
-    process.env.LOGIN_PASSWORD?.trim() ||
-    '';
-
-  if (!email || !password) {
-    throw new Error(
-      'Admin prep requires PAYMENT_UI_ADMIN_EMAIL/PAYMENT_UI_ADMIN_PASSWORD or LOGIN_USERNAME/LOGIN_PASSWORD.',
-    );
+  const dedicatedEmail = envValue('PAYMENT_UI_ADMIN_EMAIL');
+  const dedicatedPassword = envValue('PAYMENT_UI_ADMIN_PASSWORD');
+  if ((dedicatedEmail && !dedicatedPassword) || (!dedicatedEmail && dedicatedPassword)) {
+    throw new Error('Set both PAYMENT_UI_ADMIN_EMAIL and PAYMENT_UI_ADMIN_PASSWORD for the admin login.');
   }
-
-  return { email, password };
+  return {
+    email: dedicatedEmail || HARDCODED_ADMIN_EMAIL,
+    password: dedicatedPassword || HARDCODED_ADMIN_PASSWORD,
+  };
 }
 
 /**
