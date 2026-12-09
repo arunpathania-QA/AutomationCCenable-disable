@@ -69,13 +69,43 @@ export class EventRegistrationPage {
     await expect(allEvents, 'The "All Events" menu link did not appear after opening the Events menu').toBeVisible();
     await allEvents.click();
 
-    // The application can be slow to load this page (it shows "Loading..." first), so wait generously.
+    // Support list lands on "All Events" or "Current/Upcoming Events" depending on tenant defaults (changed after Nov 2025).
     await expect(
-      this.page.getByRole('heading', { name: 'Current/Upcoming Events' }),
-      'The "Current/Upcoming Events" page did not load'
+      this.page.getByRole('textbox', { name: 'Search Events' }),
+      'The Events list page did not load'
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(
+      this.eventsListHeading(),
+      'The Events list page heading did not load'
     ).toBeVisible({ timeout: 60_000 });
     await waitForAppIdle(this.page, 1_500, 60_000);
     await attachScreenshot(this.page, 'test1-02-all-events-page.png');
+  }
+
+  private eventsListHeading(): Locator {
+    return this.page.getByRole('heading', { name: /^(All Events|Current\/Upcoming Events)$/ });
+  }
+
+  /** When the default view is all events, switch to current/upcoming (membership events live there). */
+  private async ensureCurrentUpcomingEventsView(): Promise<void> {
+    const showCurrent = this.page.getByRole('button', { name: 'Show Current/Upcoming Events' });
+    if (!(await showCurrent.isVisible().catch(() => false))) {
+      return;
+    }
+    await showCurrent.click();
+    await expect(
+      this.page.getByRole('heading', { name: 'Current/Upcoming Events' }),
+      'The Current/Upcoming Events filter did not apply'
+    ).toBeVisible({ timeout: 60_000 });
+    await waitForAppIdle(this.page, 1_500, 60_000);
+  }
+
+  private async searchEventsByName(eventName: string): Promise<void> {
+    const search = this.page.getByRole('textbox', { name: 'Search Events' });
+    await expect(search, 'The "Search Events" field is not on the list page').toBeVisible({ timeout: 30_000 });
+    await search.fill(eventName);
+    await search.press('Enter');
+    await waitForAppIdle(this.page, 1_500, 60_000);
   }
 
   /**
@@ -83,6 +113,12 @@ export class EventRegistrationPage {
    * refresh (read-only) on the same page. Does not use Show All Events or Search Events.
    */
   private async waitForEventLinkOnList(eventName: string): Promise<Locator> {
+    const eventLink = this.page.getByRole('link', { name: eventName });
+
+    for (let attempt = 0; attempt <= EVENT_LIST_REFRESHES; attempt++) {
+      await this.ensureCurrentUpcomingEventsView();
+      await this.searchEventsByName(eventName);
+
     const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
     const eventLink = this.page.getByRole('link', { name: eventName });
 
@@ -95,6 +131,12 @@ export class EventRegistrationPage {
       await this.page.waitForTimeout(EVENT_LIST_WAIT_BEFORE_REFRESH_MS);
       await this.page.reload();
       await expect(
+        this.eventsListHeading(),
+        'The Events list page should reload after refresh'
+      ).toBeVisible({ timeout: 60_000 });
+      await expect(
+        this.page.getByRole('textbox', { name: 'Search Events' }),
+        'The Events list search field should reload after refresh'
         listHeading,
         'The "Current/Upcoming Events" page should reload after refresh'
       ).toBeVisible({ timeout: 60_000 });
@@ -112,7 +154,7 @@ export class EventRegistrationPage {
     });
     await expect(
       matches,
-      `Expected exactly one event called "${eventName}" in Current/Upcoming Events`
+      `Expected exactly one event called "${eventName}" in the Events list`
     ).toHaveCount(1);
     await expect(matches, `The event "${eventName}" link is not enabled`).toBeEnabled();
     await matches.click();

@@ -10,5 +10,16 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["tests", "pages", "fixtures", "utils", "playwright.config.ts"]
+  "include": [
+    "tests",
+    "pages",
+    "fixtures",
+    "utils",
+    "data",
+    "reporters",
+    "playwright.config.ts",
+    "playwright.payment-ui.config.ts",
+    "playwright.payment-ui.preview8.config.ts",
+    "playwright.event-creation.config.ts"
+  ]
 }

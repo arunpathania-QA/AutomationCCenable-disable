@@ -12,3 +12,7 @@ playwright/.cache/
 .env.*
 !.env.example
 .auth/
+env/*.env
+!env/*.env.example
+playwright/.auth/
+playwright-report/

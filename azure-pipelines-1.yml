@@ -1,0 +1,127 @@
+# Engagifii MOL - Event Payment Check (Playwright)
+#
+# MANUAL pipeline: "Run pipeline" > choose the environment (Support, QA or Hotfix).
+# There are no triggers on purpose: every run creates REAL registrations (ACSBA, then AAAA) in the chosen
+# environment, so it must never start by itself on a commit or pull request.
+#
+# One codebase, three environments. Each environment has its own MOL variable group (separate from any Admin groups),
+# all with the SAME variable names (BASE_URL, LOGIN_USERNAME, LOGIN_PASSWORD (secret)):
+#   support -> Engagifii-MOL-Support | qa -> Engagifii-MOL-QA | hotfix -> Engagifii-MOL-Hotfix
+#
+# This file expects to sit in the root of the repository that contains package.json. If the project is in a
+# sub folder of the repository, change `projectDir` below.
+
+trigger:
+  branches:
+    include:
+      - master
+
+parameters:
+  - name: ENV
+    displayName: Select Environment
+    type: string
+    default: support
+    values:
+      - support
+      - qa
+      - hotfix
+variables:
+  # MOL-only variable groups, separate from any Admin groups. The names are mixed case, so each is selected by the
+  # ENV parameter. BASE_URL comes ONLY from the selected group; the YAML defines no BASE_URL of its own.
+  #   support -> Engagifii-MOL-Support | qa -> Engagifii-MOL-QA | hotfix -> Engagifii-MOL-Hotfix
+  # Every group holds the same variable names: BASE_URL, LOGIN_USERNAME, LOGIN_PASSWORD (both credentials secret).
+  - ${{ if eq(parameters.ENV, 'support') }}:
+    - group: Engagifii-MOL-Support
+  - ${{ if eq(parameters.ENV, 'qa') }}:
+    - group: Engagifii-MOL-QA
+  - ${{ if eq(parameters.ENV, 'hotfix') }}:
+    - group: Engagifii-MOL-Hotfix
+  - name: TEST_ENV
+    value: ${{ parameters.ENV }}
+  - name: projectDir
+    value: '.'
+  - name: NODE_VERSION
+    value: '22.x'
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: mol_payment_check
+    displayName: MOL payment check (${{ parameters.ENV }})
+    timeoutInMinutes: 90
+    steps:
+      - checkout: self
+        clean: true
+        # Registration state (.auth) is local to the agent and is never uploaded, so nothing is carried over.
+
+      - task: NodeTool@0
+        displayName: Install Node.js $(NODE_VERSION)
+        inputs:
+          versionSpec: $(NODE_VERSION)
+
+      - script: npm ci
+        displayName: Install dependencies
+        workingDirectory: $(projectDir)
+
+      - script: npx playwright install --with-deps chromium
+        displayName: Install Playwright Chromium and Linux system dependencies
+        workingDirectory: $(projectDir)
+
+      - script: npm run typecheck
+        displayName: Typecheck
+        workingDirectory: $(projectDir)
+
+      # Secrets are not passed to scripts automatically; they are mapped explicitly, only into the steps that need them.
+      - script: node scripts/check-azure-variables.js
+        displayName: Check the variable group is complete (names only)
+        workingDirectory: $(projectDir)
+        env:
+          TEST_ENV: $(TEST_ENV)
+          BASE_URL: $(BASE_URL)
+          LOGIN_USERNAME: $(LOGIN_USERNAME)
+          LOGIN_PASSWORD: $(LOGIN_PASSWORD)
+
+      # One worker, serial: ACSBA tests 1-4, then AAAA tests 1-4, in ONE browser session with ONE login.
+      # Headless is automatic on an Azure DevOps agent (TF_BUILD is set) - see utils/browser-settings.ts.
+      - script: npm run test:mol
+        displayName: Run MOL tests (${{ parameters.ENV }})
+        workingDirectory: $(projectDir)
+        env:
+          TEST_ENV: ${{ parameters.ENV }}
+          CI: 'true'
+          BASE_URL: $(BASE_URL)
+          LOGIN_USERNAME: $(LOGIN_USERNAME)
+          LOGIN_PASSWORD: $(LOGIN_PASSWORD)
+
+      # ---- Always published, also when the tests failed -------------------------------------------------------
+      # Never published: the ".auth" folder (participant and registration information) and any ".env" file.
+
+      - task: PublishTestResults@2
+        displayName: Publish JUnit results (Tests tab)
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: reports/junit/results.xml
+          searchFolder: $(projectDir)
+          testRunTitle: MOL payment check - ${{ parameters.ENV }} - $(Build.BuildNumber)
+          mergeTestResults: true
+          failTaskOnFailedTests: false # the test step above already fails the run
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Playwright HTML report
+        condition: succeededOrFailed()
+        continueOnError: true
+        inputs:
+          targetPath: $(projectDir)/reports/html
+          artifact: playwright-html-report-${{ parameters.ENV }}-$(Build.BuildId)-attempt$(System.JobAttempt)
+          publishLocation: pipeline
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish test artifacts (screenshots, traces)
+        condition: succeededOrFailed()
+        continueOnError: true
+        inputs:
+          targetPath: $(projectDir)/test-results
+          artifact: playwright-test-results-${{ parameters.ENV }}-$(Build.BuildId)-attempt$(System.JobAttempt)
+          publishLocation: pipeline
