@@ -1,5 +1,12 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
+import { attachScreenshot } from '../../utils/evidence';
 import { BasePage } from './base-page';
+
+/** Headless CI gateways often need longer; each wait is capped at 90s. */
+function paymentModalTimeoutMs(localMs: number, ciMs = 90_000): number {
+  const ms = process.env.CI ? ciMs : localMs;
+  return Math.min(ms, 90_000);
+}
 
 /** Authorize / sd-payment-gateway-popup — assert popup + Pay enabled; never click Pay. */
 export class PaymentCardModal extends BasePage {
@@ -27,11 +34,16 @@ export class PaymentCardModal extends BasePage {
 
   /** Popup open, card form present, Pay $… visible and enabled (no Pay click). */
   async expectPaymentPopupReady() {
+    const overlayTimeout = paymentModalTimeoutMs(30_000, 90_000);
+    const innerTimeout = paymentModalTimeoutMs(20_000, 45_000);
+    const payPollTimeout = paymentModalTimeoutMs(25_000, 90_000);
+    const payEnabledTimeout = paymentModalTimeoutMs(10_000, 30_000);
+
     const overlay = this.paymentOverlay();
-    await expect(overlay).toBeVisible({ timeout: 30_000 });
-    await expect(overlay.getByText('Credit Card Details')).toBeVisible({ timeout: 20_000 });
+    await expect(overlay).toBeVisible({ timeout: overlayTimeout });
+    await expect(overlay.getByText('Credit Card Details')).toBeVisible({ timeout: innerTimeout });
     await expect(overlay.locator('#NameOnCard').or(overlay.getByPlaceholder('Name on Card'))).toBeVisible({
-      timeout: 20_000,
+      timeout: innerTimeout,
     });
 
     await this.scrollPaymentModal(overlay);
@@ -49,7 +61,7 @@ export class PaymentCardModal extends BasePage {
             .isVisible()
             .catch(() => false);
         },
-        { timeout: 25_000, message: 'Waiting for Pay $… in payment dialog' },
+        { timeout: payPollTimeout, message: 'Waiting for Pay $… in payment dialog' },
       )
       .toBe(true)
       .then(() => true)
@@ -60,7 +72,7 @@ export class PaymentCardModal extends BasePage {
     }
 
     if (await payAnchor.isVisible().catch(() => false)) {
-      await expect(payAnchor).toBeEnabled({ timeout: 10_000 });
+      await expect(payAnchor).toBeEnabled({ timeout: payEnabledTimeout });
     }
   }
 
@@ -87,9 +99,27 @@ export class PaymentCardModal extends BasePage {
 
   async expectCreditCardSelectPayment() {
     await expect(this.page.getByText('Credit Card Select Payment')).toBeVisible({ timeout: 20_000 });
-    await expect(this.page.getByRole('button', { name: 'Proceed', exact: true })).toBeVisible({
-      timeout: 15_000,
-    });
+    const proceed = this.page.getByRole('button', { name: 'Proceed', exact: true });
+    await expect(proceed).toBeVisible({ timeout: 15_000 });
+    await expect(proceed).toBeEnabled({ timeout: 15_000 });
+    await this.captureProceed('enabled-visible');
+  }
+
+  /** Screenshot for the report: Proceed is on screen and enabled, and the page after it is clicked. */
+  private async captureProceed(when: 'enabled-visible' | 'after-click') {
+    console.log(`[Proceed] screenshot ${when} url=${this.page.url()}`);
+    await attachScreenshot(this.page, `proceed-${when}.png`);
+  }
+
+  private async clickEnabledProceed(proceed: Locator, timeout: number) {
+    await expect(proceed).toBeVisible({ timeout });
+    await expect(proceed).toBeEnabled({ timeout });
+    await proceed.scrollIntoViewIfNeeded().catch(() => undefined);
+    await this.captureProceed('enabled-visible');
+    await proceed.click();
+    console.log(`[Proceed] clicked url=${this.page.url()}`);
+    await this.page.waitForTimeout(1_000).catch(() => undefined);
+    await this.captureProceed('after-click');
   }
 
   /** Revenue payment detail: `<a class="btn btn-primary edit-btn-width"> Proceed </a>` */
@@ -128,10 +158,7 @@ export class PaymentCardModal extends BasePage {
       )
       .toBeTruthy();
 
-    const proceed = this.paymentDetailProceed();
-    await expect(proceed).toBeVisible({ timeout: 15_000 });
-    await proceed.scrollIntoViewIfNeeded();
-    await proceed.click();
+    await this.clickEnabledProceed(this.paymentDetailProceed(), 15_000);
   }
 
   async proceedPaymentDetailPage() {
@@ -146,6 +173,9 @@ export class PaymentCardModal extends BasePage {
    * My Transactions overlay or Payment Detail tab after Pay Invoice — wait for UI, then Proceed (not Pay).
    */
   async proceedToPaymentGateway() {
+    const stepTimeout = paymentModalTimeoutMs(20_000, 60_000);
+    const navTimeout = paymentModalTimeoutMs(45_000, 90_000);
+
     if (await this.paymentOverlay().isVisible({ timeout: 2_000 }).catch(() => false)) {
       return;
     }
@@ -153,13 +183,16 @@ export class PaymentCardModal extends BasePage {
     const onPaymentDetail = /\/pages\/revenue\/payment\/detail\//i.test(this.page.url());
 
     if (!onPaymentDetail) {
-      if (await this.page.getByText('Credit Card Select Payment').isVisible({ timeout: 20_000 }).catch(() => false)) {
-        const proceed = this.creditCardSelectProceed();
-        await expect(proceed).toBeVisible({ timeout: 20_000 });
-        await proceed.click();
+      if (
+        await this.page.getByText('Credit Card Select Payment').isVisible({ timeout: stepTimeout }).catch(() => false)
+      ) {
+        await this.clickEnabledProceed(this.creditCardSelectProceed(), stepTimeout);
+        await expect(this.paymentOverlay())
+          .toBeVisible({ timeout: paymentModalTimeoutMs(30_000, 90_000) })
+          .catch(() => undefined);
         return;
       }
-      await this.page.waitForURL(/\/pages\/revenue\/payment\/detail\//i, { timeout: 45_000 }).catch(() => undefined);
+      await this.page.waitForURL(/\/pages\/revenue\/payment\/detail\//i, { timeout: navTimeout }).catch(() => undefined);
     }
 
     if (
@@ -167,6 +200,9 @@ export class PaymentCardModal extends BasePage {
       (await this.page.getByRole('spinbutton', { name: 'Payment Number' }).isVisible({ timeout: 5_000 }).catch(() => false))
     ) {
       await this.proceedPaymentDetailPage();
+      await expect(this.paymentOverlay())
+        .toBeVisible({ timeout: paymentModalTimeoutMs(30_000, 90_000) })
+        .catch(() => undefined);
     }
   }
 

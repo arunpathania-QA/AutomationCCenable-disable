@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { formatLoginIdForPipelineLog } from '../data/payment-ui-admin-user';
 import { requireBaseUrl } from '../utils/load-env';
 import { pause } from '../utils/pause';
 
@@ -48,6 +49,7 @@ export class LoginPage {
     const configuredHost = new URL(configuredBase).host;
     const success = new RegExp(`^https://${configuredHost.replace(/\./g, '\\.')}/(?!auth-callback)`, 'i');
 
+    console.log(`[Login] filling user id ${formatLoginIdForPipelineLog(username)}`);
     await this.fillAndSubmit(username, password);
 
     const outcome = await Promise.race([

@@ -77,7 +77,8 @@ export class EventRegistrationPage {
     await this.selectParticipant(options.participantMatch);
     await this.clickNext();
     await this.expectStep(/Step \d+ - Confirm\/Update User/i);
-    const nextStep = /Step \d+ - (Select Sessions|Select Classes|Supporting Documents|Submit Registration)/i;
+    const nextStep =
+      /Step \d+ - (Select Sessions(?: and Activities)?|(?:Select )?Classes|Supporting Documents|Submit Registration)/i;
     for (let attempt = 0; attempt < 3; attempt++) {
       await settleConfirmUser(this.page, options.participantMatch);
       await this.clickNext();
@@ -122,13 +123,13 @@ export class EventRegistrationPage {
       });
       await pause(2_500);
       await expect(
-        heading(/Step \d+ - (Select Classes|Supporting Documents|Submit Registration)/i),
+        heading(/Step \d+ - (?:(?:Select )?Classes|Supporting Documents|Submit Registration)/i),
       ).toBeVisible({ timeout: 45_000 });
     }
 
-    if (await heading(/Step \d+ - Select Classes/i).isVisible().catch(() => false)) {
+    if (await heading(/Step \d+ - (?:Select )?Classes/i).isVisible().catch(() => false)) {
       console.log('[Wizard] selecting class Unit Price checkbox');
-      await expect(heading(/Step \d+ - Select Classes/i)).toBeVisible({ timeout: 45_000 });
+      await expect(heading(/Step \d+ - (?:Select )?Classes/i)).toBeVisible({ timeout: 45_000 });
       await this.selectAndVerifySessionOrClass('class');
       await pause(1_500);
       await this.page.getByRole('button', { name: 'Next' }).first().click({ force: true }).catch(async () => {
@@ -359,7 +360,7 @@ export class EventRegistrationPage {
           timeout: 20_000,
         });
         await this.page.getByRole('button', { name: 'Next' }).first().click({ force: true });
-        await expect(this.page.getByRole('heading', { name: /Step \d+ - Select Classes/i })).toBeVisible({
+        await expect(this.page.getByRole('heading', { name: /Step \d+ - (?:Select )?Classes/i })).toBeVisible({
           timeout: 20_000,
         });
         await this.page.getByText('Loading...', { exact: true }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);

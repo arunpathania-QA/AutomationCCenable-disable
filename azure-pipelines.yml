@@ -52,11 +52,18 @@ variables:
   - name: PAYMENT_UI_FINANCE_ORG_NAME
     value: 'ServiceBus Organization'
   - name: PRECREATED_EVENT_KEY
-    value: 'membership_2026_27'
+    value: 'policy_pipeline_2026_27'
   - name: PRECREATED_EVENT_NAME
-    value: '2026 Annual Convention'
+    value: '2026-2027 Policy Pipeline'
   - name: PRECREATED_EVENT_ID
-    value: 'dde3c0ed-dd7f-4699-8019-a7b8719b21da'
+    value: 'e5c6a717-6e94-4433-055e-08dee1d99de5'
+  # Payment UI default: admin creates a new event (catalog PRECREATED_* is fallback when CREATE_EVENT=0).
+  - name: PAYMENT_UI_CREATE_EVENT
+    value: '1'
+  - name: PAYMENT_UI_ADMIN_PREP
+    value: '1'
+  - name: EVENT_TYPE_NAME
+    value: 'Conference- New'
 
 pool:
   vmImage: ubuntu-24.04
@@ -109,7 +116,16 @@ jobs:
         env:
           TEST_ENV: $(TEST_ENV)
           BASE_URL: $(BASE_URL)
+          LOGIN_USERNAME: $(LOGIN_USERNAME)
+          LOGIN_PASSWORD: $(LOGIN_PASSWORD)
+          PAYMENT_UI_ADMIN_EMAIL: $(PAYMENT_UI_ADMIN_EMAIL)
+          PAYMENT_UI_ADMIN_PASSWORD: $(PAYMENT_UI_ADMIN_PASSWORD)
+          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
           PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
+          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
+          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
+          PAYMENT_UI_CREATE_EVENT: $(PAYMENT_UI_CREATE_EVENT)
+          PAYMENT_UI_ADMIN_PREP: $(PAYMENT_UI_ADMIN_PREP)
 
       - script: npm run test:mol
         displayName: Run MOL event-payment-check (${{ parameters.ENV }})
@@ -122,7 +138,9 @@ jobs:
           LOGIN_USERNAME: $(LOGIN_USERNAME)
           LOGIN_PASSWORD: $(LOGIN_PASSWORD)
 
-      - script: npx playwright test -c playwright.payment-ui.config.ts --workers=1
+      - script: |
+          echo "Payment UI create mode=${PAYMENT_UI_CREATE_EVENT:-unset}. First login is the hardcoded admin (admin@crescerance.com) unless PAYMENT_UI_ADMIN_EMAIL is set. Registrant login is PAYMENT_UI_REGISTRATION_EMAIL."
+          npx playwright test -c playwright.payment-ui.config.ts --workers=1
         displayName: Run Payment UI tests (${{ parameters.ENV }})
         condition: or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both'))
         workingDirectory: $(projectDir)
@@ -130,7 +148,20 @@ jobs:
           TEST_ENV: ${{ parameters.ENV }}
           CI: 'true'
           BASE_URL: $(BASE_URL)
+          LOGIN_USERNAME: $(LOGIN_USERNAME)
+          LOGIN_PASSWORD: $(LOGIN_PASSWORD)
+          PAYMENT_UI_ADMIN_EMAIL: $(PAYMENT_UI_ADMIN_EMAIL)
+          PAYMENT_UI_ADMIN_PASSWORD: $(PAYMENT_UI_ADMIN_PASSWORD)
+          PAYMENT_UI_REGISTRATION_EMAIL: $(PAYMENT_UI_REGISTRATION_EMAIL)
           PAYMENT_UI_REGISTRATION_PASSWORD: $(PAYMENT_UI_REGISTRATION_PASSWORD)
+          PAYMENT_UI_PARTICIPANT_MATCH: $(PAYMENT_UI_PARTICIPANT_MATCH)
+          PAYMENT_UI_FINANCE_ORG_NAME: $(PAYMENT_UI_FINANCE_ORG_NAME)
+          PAYMENT_UI_CREATE_EVENT: $(PAYMENT_UI_CREATE_EVENT)
+          PAYMENT_UI_ADMIN_PREP: $(PAYMENT_UI_ADMIN_PREP)
+          EVENT_TYPE_NAME: $(EVENT_TYPE_NAME)
+          PRECREATED_EVENT_KEY: $(PRECREATED_EVENT_KEY)
+          PRECREATED_EVENT_NAME: $(PRECREATED_EVENT_NAME)
+          PRECREATED_EVENT_ID: $(PRECREATED_EVENT_ID)
           PAYMENT_UI_PUBLIC_PAYMENT_URL: $(PAYMENT_UI_PUBLIC_PAYMENT_URL)
 
       - task: PublishTestResults@2
@@ -195,10 +226,10 @@ jobs:
           publishLocation: pipeline
 
       - task: PublishPipelineArtifact@1
-        displayName: Publish Payment UI failure output (lightweight, no CI traces)
-        condition: and(failed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
+        displayName: Publish Payment UI traces and failure output (test-results/payment-ui)
+        condition: and(succeededOrFailed(), or(eq('${{ parameters.SUITE }}', 'payment-ui'), eq('${{ parameters.SUITE }}', 'both')))
         continueOnError: true
         inputs:
           targetPath: $(projectDir)/test-results/payment-ui
-          artifact: payment-ui-failures-${{ parameters.ENV }}-$(Build.BuildId)
+          artifact: payment-ui-traces-${{ parameters.ENV }}-$(Build.BuildId)
           publishLocation: pipeline

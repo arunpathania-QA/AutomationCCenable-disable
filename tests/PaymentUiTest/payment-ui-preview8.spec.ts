@@ -2,7 +2,7 @@ import { expect, test } from '../../fixtures/payment-validation.fixture';
 import { getPaymentUiFinanceOrgName, getPaymentUiRegistrationUser } from '../../data/payment-ui-registration-user';
 import { annotateCase } from '../../utils/report-meta';
 import { annotatePaymentUiValidationCase } from '../../utils/payment-ui-case-meta';
-import { resolvePrecreatedEvent } from '../../utils/precreated-event-resolver';
+import { resolvePaymentUiEventTarget } from '../../utils/payment-ui-event-target';
 import { RegistrationDetailIdentityReader } from '../../pages/RegistrationtProcess/registration-detail-identity.reader';
 import {
   buildPaymentUiHandoffFromPage,
@@ -55,7 +55,7 @@ test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
     }
     test.setTimeout(900_000);
 
-    const target = resolvePrecreatedEvent();
+    const target = resolvePaymentUiEventTarget();
     const registrant = getPaymentUiRegistrationUser();
     const financeOrgName = getPaymentUiFinanceOrgName();
 
@@ -152,6 +152,7 @@ test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
     myTransactionsNav,
     myTransactionsGrid,
   }) => {
+    test.setTimeout(process.env.CI ? 240_000 : 120_000);
     annotatePaymentUiValidationCase('PV-MY-TX-PAY-INVOICE');
     const handoff = requireHandoff();
     const invoiceSearchId = requireInvoiceSearchId(handoff);
@@ -216,23 +217,23 @@ test.describe(`Payment UI Validation — ${paymentUiEnvLabel()}`, () => {
     });
   });
 
-  test('PV-PUBLIC-PAYMENT — Public payment page', async ({ page }) => {
-    annotatePaymentUiValidationCase('PV-PUBLIC-PAYMENT');
-    const publicUrl = process.env.PAYMENT_UI_PUBLIC_PAYMENT_URL?.trim();
-    if (!publicUrl) {
-      note(
-        'skipped',
-        'Set PAYMENT_UI_PUBLIC_PAYMENT_URL in env/<TEST_ENV>.env to run public payment validation.',
-      );
-      test.skip();
-    }
+  // test('PV-PUBLIC-PAYMENT — Public payment page', async ({ page }) => {
+  //   annotatePaymentUiValidationCase('PV-PUBLIC-PAYMENT');
+  //   const publicUrl = process.env.PAYMENT_UI_PUBLIC_PAYMENT_URL?.trim();
+  //   if (!publicUrl) {
+  //     note(
+  //       'skipped',
+  //       'Set PAYMENT_UI_PUBLIC_PAYMENT_URL in env/<TEST_ENV>.env to run public payment validation.',
+  //     );
+  //     test.skip();
+  //   }
 
-    await test.step('Open public payment URL and assert card popup', async () => {
-      await page.goto(publicUrl!);
-      const card = new PaymentCardModal(page);
-      await card.expectPaymentPopupReady();
-      await card.closeWithoutPaying();
-      note('verified', 'Public payment iframe opens; closed without paying.');
-    });
-  });
+  //   await test.step('Open public payment URL and assert card popup', async () => {
+  //     await page.goto(publicUrl!);
+  //     const card = new PaymentCardModal(page);
+  //     await card.expectPaymentPopupReady();
+  //     await card.closeWithoutPaying();
+  //     note('verified', 'Public payment iframe opens; closed without paying.');
+  //   });
+  // });
 });

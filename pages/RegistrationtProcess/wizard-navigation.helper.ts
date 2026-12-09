@@ -7,6 +7,9 @@ export async function expectWizardStep(page: Page, name: RegExp | string) {
   await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 30_000 });
 }
 
+/** Annual Convention uses "Step N - Classes" instead of "Select Classes". */
+export const WIZARD_CLASSES_HEADING = /Step \d+ - (?:Select )?Classes/i;
+
 const selectedParticipantsBar = /View Selected Participant\(s\):\s*[1-9]/i;
 
 /** Choose Participants: cart / selected count must show at least one before Next. */
@@ -65,13 +68,19 @@ export async function clickWizardNextUntilStepChanges(page: Page, fromStep: Wiza
     }
 
     await clickWizardNext(page, attempt >= 3);
-    await pause(attempt === 1 ? 800 : 1_500);
+    await page
+      .getByText('Loading...', { exact: true })
+      .waitFor({ state: 'hidden', timeout: 60_000 })
+      .catch(() => undefined);
+    await page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);
+    await pause(attempt === 1 ? 1_200 : 2_000);
 
+    const leaveTimeout = fromStep === 'choose-participants' ? 45_000 : 20_000;
     const left = await expect
       .poll(async () => {
         const current = await detectCurrentWizardStep(page);
         return current !== null && current !== fromStep;
-      }, { timeout: 12_000 })
+      }, { timeout: leaveTimeout, intervals: [400, 800, 1_500] })
       .toBe(true)
       .then(() => true)
       .catch(() => false);

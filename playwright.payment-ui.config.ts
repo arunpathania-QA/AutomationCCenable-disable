@@ -14,7 +14,7 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   timeout: 5 * 60 * 1000,
-  expect: { timeout: 30_000 },
+  expect: { timeout: process.env.CI ? 90_000 : 30_000 },
   reporter: [
     ['list'],
     ['html', { open: 'never', outputFolder: `reports/payment-ui/${testEnv}/html` }],
@@ -23,10 +23,11 @@ export default defineConfig({
   ],
   use: {
     baseURL: requireBaseUrl(),
-    actionTimeout: 15_000,
-    navigationTimeout: 45_000,
-    trace: 'off',
-    screenshot: 'off',
+    actionTimeout: process.env.CI ? 90_000 : 30_000,
+    navigationTimeout: process.env.CI ? 90_000 : 45_000,
+    headless: process.env.HEADLESS === '0' || process.env.HEADLESS === 'false' ? false : undefined,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
     video: 'off',
   },
   projects: [

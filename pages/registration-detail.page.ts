@@ -7,8 +7,9 @@ export type RegistrationIdentity = {
   modificationCount: number;
 };
 
-const GROUP_ID = /\b[A-Z0-9]+(?:-[A-Z0-9]+)*-GR-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/;
-const REGISTRATION_ID = /\b[A-Z0-9]+(?:-[A-Z0-9]+)*-RG-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/;
+/** Policy Pipeline uses `AASB-GR--PP26-…` (double hyphen after GR). */
+const GROUP_ID = /\b[A-Z0-9]+(?:-[A-Z0-9]+)*-GR-+[A-Z0-9][A-Z0-9-]*\b/;
+const REGISTRATION_ID = /\b[A-Z0-9]+(?:-[A-Z0-9]+)*-RG-+[A-Z0-9][A-Z0-9-]*\b/;
 
 /** Registration detail page: header carries the Group ID, the Registrant List carries the Registration ID. */
 export class RegistrationDetailPage {

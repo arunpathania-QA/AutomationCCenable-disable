@@ -19,6 +19,10 @@ Playwright suite migrated from **Event-Decouple** (`feature/payment-ui-preview8`
 
 1. Copy `env/<TEST_ENV>.env.example` → `env/<TEST_ENV>.env` (never commit `env/*.env`).
 2. Set `PAYMENT_UI_REGISTRATION_PASSWORD` and event fields (`PRECREATED_EVENT_*`).
+3. Admin before registrant login (`LOGIN_USERNAME` / `LOGIN_PASSWORD` or `PAYMENT_UI_ADMIN_*`):
+   - **`PAYMENT_UI_CREATE_EVENT=1`** (default): admin **creates** a new event (orchestrator steps 1–7), sets visibility **Everyone** on that event, enables **Pay my Invoices** on `PAYMENT_UI_ROLE_NAME`, then registrant registers **only on that created event**.
+   - **`PAYMENT_UI_CREATE_EVENT=0`**: uses catalog `PRECREATED_EVENT_*`; visibility **Everyone** + Pay my Invoices on that event id.
+   - **`PAYMENT_UI_ADMIN_PREP=0`**: skip all admin setup.
 
 **Support (same TEST_ENV as default MOL):**
 
@@ -47,6 +51,17 @@ npm run test:report:payment-ui
 # Or: npx playwright show-report reports/payment-ui/preview8/html
 ```
 
+On **failure**, each test attaches **`console-error.txt`**, **screenshots**, and **`trace.zip`** (local and CI). Config uses `trace: retain-on-failure`.
+
+**Pipeline:** download artifact **`payment-ui-traces-<env>-<buildId>`**, then:
+
+```powershell
+npx playwright show-trace test-results/payment-ui/admin-bootstrap-trace.zip
+# or a per-test trace under test-results/payment-ui/<test-folder>/trace.zip
+```
+
+Admin **event create** failures (before test 1) save **`test-results/payment-ui/admin-bootstrap-trace.zip`**.
+
 ## CI
 
 **Recommended (Support / QA / Hotfix):** root **`azure-pipelines.yml`** → parameter **SUITE = payment-ui** (or `both` with MOL).
@@ -58,3 +73,22 @@ Preview 8 only: **`azure-pipelines-payment-ui-preview8.yml`** — group **`Engag
 ## Layout
 
 Event-Decouple paths: `tests/PaymentUiTest/`, `pages/MyTransactionPaget/`, `pages/MyRegstrationtPages/`, `pages/RegistrationtProcess/`, `pages/Abstract/`, etc.
+
+## Admin event creation (registration-ready event only)
+
+Uses existing event type **`Conference- New`** (override `EVENT_TYPE_NAME`). No workflow, manage-type, session, or class creation — registration setup and Everyone visibility only (no registrant wizard).
+
+| Item | Path |
+|------|------|
+| Orchestrator | `pages/Admin/event-creation.orchestrator.ts` |
+| Spec | `tests/Admin/event-creation.spec.ts` |
+| Config | `playwright.event-creation.config.ts` |
+| Handoff file | `playwright/.auth/created-event-handoff.json` |
+
+Requires admin login (`PAYMENT_UI_ADMIN_*` or `LOGIN_USERNAME` / `LOGIN_PASSWORD`).
+
+```powershell
+npm run test:event-creation:headed
+```
+
+Reuse in code: `new EventCreationOrchestrator(page).runFullSetup()` then point Payment UI at `handoff.eventUrl` / update `PRECREATED_EVENT_*`.

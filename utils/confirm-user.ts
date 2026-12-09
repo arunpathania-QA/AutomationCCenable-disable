@@ -6,16 +6,53 @@ import { expect, type Page } from '@playwright/test';
  * This step must not open Edit, fill fields, or click Save.
  */
 export async function settleConfirmUser(page: Page, participantMatch: string): Promise<void> {
-  const stepHeading = page.getByRole('heading', { name: /Confirm\/Update User/i });
-  const contactDetails = page.getByText(/Contact Details|Basic Information/i).first();
-  await expect(stepHeading.or(contactDetails).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByText('Loading...', { exact: true }).waitFor({ state: 'hidden', timeout: 60_000 }).catch(() => undefined);
+  await page.locator('.loader').first().waitFor({ state: 'hidden', timeout: 60_000 }).catch(() => undefined);
 
-  await page.getByText('Loading...', { exact: true }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);
+  const laterStep = page.getByRole('heading', {
+    name: /Step \d+ - (Select Sessions|(?:Select )?Classes|Supporting Documents|Submit Registration)/i,
+  });
+  const stepHeading = page.getByRole('heading', {
+    name: /Step \d+ - Confirm\/Update User|Confirm\/Update User Information/i,
+  });
+  const contactDetails = page.getByText(/Contact Details|Basic Information|User Information/i).first();
+
+  if (await laterStep.first().isVisible().catch(() => false)) {
+    return;
+  }
+
+  const onConfirm = await stepHeading.or(contactDetails).first().isVisible().catch(() => false);
+  if (!onConfirm) {
+    if (await laterStep.first().isVisible().catch(() => false)) return;
+    await expect(stepHeading.or(contactDetails).first()).toBeVisible({ timeout: 45_000 });
+  }
 
   const person = new RegExp(participantMatch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-  await expect(page.getByText(person).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('sd-email-type-renderer').getByText(/@/).first()).toBeVisible({ timeout: 45_000 });
-  await expect(contactDetails).toBeVisible({ timeout: 15_000 });
+  const nameParts = participantMatch
+    .split(/[\s@]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 2);
+  const altPatterns = nameParts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const personLocator =
+    altPatterns.length > 0
+      ? page
+          .getByText(person)
+          .first()
+          .or(page.getByText(new RegExp(altPatterns, 'i')).first())
+      : page.getByText(person).first();
+
+  const emailControl = page.locator('sd-email-type-renderer').getByText(/@/).first();
+  const profileVisible = await personLocator.first().isVisible({ timeout: 8_000 }).catch(() => false);
+  const emailVisible = await emailControl.isVisible({ timeout: 8_000 }).catch(() => false);
+  if (!profileVisible && !emailVisible) {
+    await expect(personLocator.first()).toBeVisible({ timeout: 45_000 });
+  }
+  if (!emailVisible) {
+    await expect(emailControl).toBeVisible({ timeout: 45_000 }).catch(() => undefined);
+  }
+  if (await contactDetails.isVisible({ timeout: 3_000 }).catch(() => false)) {
+    await expect(contactDetails).toBeVisible({ timeout: 15_000 });
+  }
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
 }
 

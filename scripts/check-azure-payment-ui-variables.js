@@ -6,13 +6,15 @@ const ENVIRONMENT_HOSTS = {
   qa: 'aasb.engagifii-qa.com',
   hotfix: 'aasb.engagifii-hotfix.com',
 };
-const required = [
+const registrantRequired = [
   'BASE_URL',
   'PAYMENT_UI_REGISTRATION_EMAIL',
   'PAYMENT_UI_REGISTRATION_PASSWORD',
   'PAYMENT_UI_PARTICIPANT_MATCH',
   'PAYMENT_UI_FINANCE_ORG_NAME',
 ];
+
+const required = [...registrantRequired];
 const environment = (process.env.TEST_ENV || 'support').trim().toLowerCase();
 
 function fail(message) {
@@ -39,6 +41,9 @@ if (missing.length > 0) {
           `${environment === 'support' ? 'Support' : environment === 'qa' ? 'QA' : 'Hotfix'}. ` +
           'Other PAYMENT_UI_* and PRECREATED_* values are set in azure-pipelines.yml.'
         : 'Add missing names to the MOL variable group for this environment or azure-pipelines.yml. ') +
+      (missing.some((n) => n.startsWith('LOGIN_'))
+        ? ' With PAYMENT_UI_CREATE_EVENT=1, admin LOGIN_USERNAME/LOGIN_PASSWORD must reach the Payment UI test step (see azure-pipelines.yml env block). '
+        : '') +
       'See docs/azure-devops-payment-ui-variables.md',
   );
 }

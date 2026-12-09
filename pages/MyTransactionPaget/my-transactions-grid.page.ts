@@ -37,9 +37,10 @@ export class MyTransactionsGridPage extends BasePage {
     const inRow = row.getByRole('button', { name: 'Pay Invoice' });
     if (await inRow.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await inRow.click();
+      const payNavTimeout = process.env.CI ? 90_000 : 45_000;
       await Promise.race([
-        this.page.waitForURL(/\/pages\/revenue\/payment\/detail\//i, { timeout: 45_000 }),
-        this.page.getByText('Credit Card Select Payment').waitFor({ state: 'visible', timeout: 45_000 }),
+        this.page.waitForURL(/\/pages\/revenue\/payment\/detail\//i, { timeout: payNavTimeout }),
+        this.page.getByText('Credit Card Select Payment').waitFor({ state: 'visible', timeout: payNavTimeout }),
       ]).catch(() => undefined);
       await pause(400);
       return;
