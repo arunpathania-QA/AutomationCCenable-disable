@@ -119,6 +119,10 @@ export class EventRegistrationPage {
       await this.ensureCurrentUpcomingEventsView();
       await this.searchEventsByName(eventName);
 
+    const listHeading = this.page.getByRole('heading', { name: 'Current/Upcoming Events' });
+    const eventLink = this.page.getByRole('link', { name: eventName });
+
+    for (let attempt = 0; attempt <= EVENT_LIST_REFRESHES; attempt++) {
       if (await eventLink.first().isVisible().catch(() => false)) {
         return eventLink;
       }
@@ -133,6 +137,8 @@ export class EventRegistrationPage {
       await expect(
         this.page.getByRole('textbox', { name: 'Search Events' }),
         'The Events list search field should reload after refresh'
+        listHeading,
+        'The "Current/Upcoming Events" page should reload after refresh'
       ).toBeVisible({ timeout: 60_000 });
       await waitForAppIdle(this.page, 1_500, 60_000);
     }
